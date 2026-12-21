@@ -1,0 +1,110 @@
+<!doctype html>
+{% set preview = mode == 'preview' %}
+{% set static = './static/' if preview else '/static/' %}
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0a0e1b">
+  <title>{{ design.booth }} · RankUp{% if preview %} 미리보기{% endif %}</title>
+  <link rel="icon" href="{{ static }}mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ static }}app.css">
+</head>
+<body data-mode="{{ mode }}" data-section="{{ section }}">
+  <a class="skip" href="#main">본문으로 이동</a>
+  <header class="topbar">
+    <div class="top-inner">
+      <a class="brand" href="{{ './' if preview else '/' }}" aria-label="RankUp 관람 화면"><img src="{{ static }}mark.svg" alt=""><span>Rank<span class="brand-up">Up</span><small>LIVE SCOREBOARD</small></span></a>
+      <nav class="top-nav" aria-label="화면 이동">
+        {% if preview %}
+        <a href="#rankings">종목 미리보기</a>
+        <a href="#connect">현장 접속</a>
+        {% else %}
+        <a href="/leaderboard" {% if mode == 'public' %}aria-current="page"{% endif %}>랭킹</a>
+        <a href="/display" {% if mode == 'display' %}aria-current="page"{% endif %}>전광판</a>
+        {% endif %}
+      </nav>
+      <div class="top-right">
+        {% if preview %}
+        <span class="preview-label">디자인 미리보기</span>
+        {% else %}
+        <span class="live" id="live" role="status"><i></i><span>연결 중</span></span>
+        {% if mode == 'operator' or mode == 'admin' %}
+        <button class="button subtle" id="logout" hidden>로그아웃</button>
+        {% elif mode == 'display' %}
+        <button class="button subtle" id="fullscreen">전체 화면</button>
+        {% else %}
+        <a class="button subtle" href="/operator">운영자</a>
+        {% endif %}
+        {% endif %}
+      </div>
+    </div>
+  </header>
+  <main id="main" class="frame">
+    {% if preview or mode in ['public', 'display'] %}
+    <section class="hero" id="hero">
+      <div class="hero-copy">
+        <div class="hero-date" id="hero-date">{{ design.date }}</div>
+        <div class="hero-festival" id="festival">{{ design.festival }}</div>
+        <h1 id="booth">{{ design.booth }}</h1>
+        <img class="booth-logo" id="booth-logo" alt="" hidden>
+        <p>{{ '스포츠 부스 스코어보드' if preview else '실시간 스코어보드' }}</p>
+        <a class="button primary hero-action" href="#rankings">{{ '화면 미리보기' if preview else '순위 보기' }} <span aria-hidden="true">↓</span></a>
+      </div>
+    </section>
+    <div class="board-grid" id="rankings">
+      <div class="board-main">
+        <div class="section-head">
+          <div><span class="eyebrow">LEADERBOARD</span><h2>{{ '스포츠 랭킹 예시' if preview else '실시간 랭킹' }}</h2></div>
+          {% if not preview %}
+          <label class="search"><span data-icon="search"></span><input id="rank-search" type="search" placeholder="닉네임 또는 참가 번호" aria-label="전체 종목 랭킹 검색" disabled></label>
+          {% endif %}
+        </div>
+        <div id="event-boards" class="event-boards" hidden></div>
+        <div id="board-message" class="rank-list" role="status"><div class="empty">랭킹을 불러오는 중입니다.</div></div>
+      </div>
+      {% if preview %}
+      <aside class="board-side preview-side" aria-label="현장 접속 안내">
+        <section class="side-card preview-connect" id="connect">
+          <span class="side-icon" data-icon="activity"></span>
+          <h2>현장 서버 접속</h2>
+          <p>이 화면의 기록은 디자인을 보여주는 예시입니다. 실시간 순위는 축제 서버가 켜져 있을 때 열립니다. 현장에서는 서버와 같은 Wi-Fi에 연결하세요.</p>
+          <form id="connect-form" class="stack compact">
+            <label class="field"><span>현장 서버 주소</span><input name="server" type="text" placeholder="192.168.0.10:8000" required maxlength="300" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
+            <button class="button primary" type="submit">실시간 랭킹 열기 ↗</button>
+            <p id="connect-error" class="form-error" role="alert" hidden></p>
+          </form>
+          <p class="muted">주소는 부스 전광판의 QR이나 운영진 안내에서 확인하세요.</p>
+        </section>
+      </aside>
+      {% else %}
+      <aside class="board-side" id="operation-info" aria-label="부스 접속 정보">
+        <section class="side-card">
+          <span class="side-icon" data-icon="activity"></span>
+          <div><h2>현재 참가자</h2><strong id="player-count">—</strong><span class="muted"> 명</span></div>
+        </section>
+        <section class="qr-card">
+          <span class="side-icon" data-icon="qr"></span>
+          <h2>내 폰에서 순위 보기</h2>
+          <p>같은 Wi-Fi에 연결한 뒤<br>QR 코드를 스캔하세요.</p>
+          <img id="qr-image" src="/api/qr" alt="랭킹 페이지 접속용 QR 코드" width="164" height="164">
+          <a id="qr-address" href="/leaderboard">랭킹 열기</a>
+        </section>
+        {% if mode == 'display' %}
+        <button id="sound" class="button subtle" hidden>효과음 켜기</button>
+        {% endif %}
+      </aside>
+      {% endif %}
+    </div>
+    {% else %}
+    <div id="workspace" aria-busy="true">
+      <div class="empty">운영 화면을 불러오는 중입니다.</div>
+    </div>
+    {% endif %}
+  </main>
+  <footer class="frame footer"><span>RankUp</span>{% if preview %}<a href="https://github.com/codexora-dev/rankup">프로젝트 저장소</a>{% else %}<span>실시간 랭킹 · 로컬 네트워크</span>{% endif %}</footer>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <script type="module" src="{{ static }}{{ 'preview.js' if preview else 'main.js' }}"></script>
+</body>
+</html>
+

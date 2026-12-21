@@ -1,0 +1,354 @@
+import {$, $$, api, dateTime, empty, escape as e, icon, liveFeed, liveState, setAuth, toast} from "./common.js";
+import {renderAdmin} from "./admin.js";
+import {applyScoreTool, scoreTools, sportFor} from "./sports.js";
+
+const root = $("#workspace");
+export const ctx = {mode: document.body.dataset.mode, section: document.body.dataset.section || "home"};
+export const statuses = {active: "진행 중", paused: "일시 중지", closed: "종료"};
+export const option = (id, label, current) => `<option value="${e(id)}" ${id === current ? "selected" : ""}>${e(label)}</option>`;
+export const field = (label, name, value = "", attrs = "") => `<label class="field"><span>${e(label)}</span><input name="${name}" value="${e(value)}" ${attrs}></label>`;
+export const select = (label, name, values, current) => `<label class="field"><span>${e(label)}</span><select name="${name}" aria-label="${e(label)}">${values.map(([id,text]) => option(id,text,current)).join("")}</select></label>`;
+export const check = (label, name, checked) => `<label class="check"><input type="checkbox" name="${name}" ${checked ? "checked" : ""}> ${e(label)}</label>`;
+export const button = (action, label, id = "", style = "subtle") => `<button type="button" class="button ${style}" data-action="${action}" data-id="${e(id)}">${e(label)}</button>`;
+export const submit = label => `<button type="submit" class="button primary">${e(label)}</button>`;
+export const search = (id, placeholder) => `<label class="search">${icon("search")}<input id="${id}" type="search" placeholder="${e(placeholder)}" aria-label="${e(placeholder)}"></label>`;
+export const title = (label, actions = "", detail = "") => `<div class="work-head"><div><h1>${e(label)}</h1>${detail ? `<p>${e(detail)}</p>` : ""}</div><div class="work-controls">${actions}</div></div>`;
+export const errorBox = '<p class="form-error" role="alert" hidden></p>';
+export const notice = text => text ? `<p class="warning" role="alert">${e(text)}</p>` : "";
+export const body = form => Object.fromEntries(new FormData(form));
+export const player = item => item ? item.name + (item.number ? " #" + item.number : "") : "삭제된 참가자";
+export const contains = (value, query) => value.toLowerCase().includes(query.trim().toLowerCase());
+export const index = items => new Map(items.map(item => [item.id, item]));
+export const actions = {};
+export function table(head, rows) {
+  if (!rows.length) return empty("표시할 항목이 없습니다");
+  return `<div class="table-scroll"><table><thead><tr>${head.map(value => `<th scope="col">${e(value)}</th>`).join("")}</tr></thead><tbody>
+    ${rows.map(values => `<tr>${values.map(value => `<td>${value}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+export function onSubmit(form, action) {
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const control = $("button[type=submit]", form);
+    if (form.dataset.saving) return;
+    form.dataset.saving = "1";
+    if (control) control.disabled = true;
+    const feedback = $(".form-error", form);
+    if (feedback) feedback.hidden = true;
+    try { await action(form); }
+    catch (error) {
+      if (feedback) { feedback.textContent = error.message; feedback.hidden = false; }
+      else toast(error.message, true);
+    } finally {
+      delete form.dataset.saving;
+      if (control) control.disabled = false;
+      if (form.id === "score-form") scoreHelp();
+    }
+  });
+}
+
+export function dialog(label, fields, save, submitLabel = "저장") {
+  if (ctx.dialog?.open) ctx.dialog.close();
+  const el = document.createElement("dialog");
+  ctx.dialog = el;
+  el.className = "dialog";
+  el.setAttribute("aria-labelledby", "dialog-title");
+  el.innerHTML = `<form class="stack"><div class="dialog-head"><h2 id="dialog-title">${e(label)}</h2>
+    <button class="button subtle close" type="button" aria-label="닫기">✕</button></div>
+    ${fields}${errorBox}<div class="form-actions"><button class="button subtle close" type="button">${save ? "취소" : "닫기"}</button>
+    ${save ? submit(submitLabel) : ""}</div></form>`;
+  document.body.append(el);
+  $$(".close", el).forEach(control => control.addEventListener("click", () => el.close()));
+  el.addEventListener("close", () => { if (ctx.dialog === el) ctx.dialog = null; el.remove(); });
+  onSubmit($("form", el), async form => { if (save) { await save(form); el.close(); } });
+  el.showModal();
+  return el;
+}
+
+export async function save(path, method, payload, message = "저장했습니다.") {
+  const result = await api(path, {method, body: payload});
+  toast(result.warning || message, Boolean(result.warning));
+  return result;
+}
+
+export function confirmAction(label, detail, path, method, verb, after = () => reload(true)) {
+  dialog(label, `<p class="break">${e(detail)}</p>`, async () => {
+    await save(path, method, undefined, verb + " 작업을 완료했습니다.");
+    await after();
+  }, verb);
+}
+
+export function records(items, controls = true) {
+  const people = index(ctx.data.participants), events = index(ctx.data.events);
+  const admin = ctx.mode === "admin";
+  return table(["참가자", "종목", "점수", "입력 시각", ...(controls ? ["관리"] : [])], items.map(item => {
+    const event = events.get(item.event_id);
+    const edit = !item.deleted && !event?.deleted && (admin || item.own && event?.status === "active");
+    return [e(player(people.get(item.participant_id))), e(event?.name || "삭제된 종목"),
+      `<strong>${e(item.score)}</strong> ${e(event?.unit)}${item.deleted ? ' <span class="event-status closed">삭제</span>' : ""}`,
+      e(dateTime(item.created_at)), ...(controls ? [`<div class="inline-actions">
+      ${edit ? button("record-edit", "수정", item.id) : ""}
+      ${admin && !item.deleted ? button("record-delete", "삭제", item.id, "danger") : ""}</div>`] : [])];
+  }));
+}
+
+actions["record-edit"] = id => {
+  const record = ctx.data.records.find(item => item.id === id);
+  dialog("기록 수정", field("점수", "score", record.score, 'required inputmode="decimal"'), async form => {
+    await save("records/" + id, "PUT", {score: form.elements.score.value, version: record.version});
+    await reload(true);
+  });
+};
+actions["record-delete"] = id => {
+  const record = ctx.data.records.find(item => item.id === id);
+  confirmAction("기록 삭제", "점수가 랭킹에서 제외됩니다. 변경 이력에서 확인할 수 있습니다.",
+    "records/" + id + "?version=" + record.version, "DELETE", "삭제");
+};
+actions.undo = id => confirmAction("직전 입력 취소", "본인의 가장 최근 점수가 랭킹에서 제외됩니다.", "records/" + id + "/undo", "POST", "입력 취소");
+
+function renderLogin() {
+  const setup = ctx.session.setup;
+  root.innerHTML = `<section class="auth-panel panel">
+    <div class="work-emblem">${icon("activity")}</div><h1>${setup ? "최초 관리자 설정" : "RankUp 로그인"}</h1>
+    <p>${setup ? "서버 노트북에서 관리자 계정을 만들고 종목을 등록하세요." : "점수 입력과 축제 운영을 위한 계정으로 로그인하세요."}</p>
+    ${setup && !ctx.session.local ? notice("서버 노트북에서 127.0.0.1 주소로 접속하세요.") : `<form class="stack" id="login">
+      ${field("계정 이름", "username", "", 'required autocomplete="username" minlength="3" maxlength="32"')}
+      ${field("비밀번호", "password", "", setup ? 'required type="password" minlength="10" maxlength="128" autocomplete="new-password"' : 'required type="password" maxlength="128" autocomplete="current-password"')}
+      ${errorBox}${submit(setup ? "관리자 계정 만들기" : "로그인")}</form>`}
+    <a href="/">랭킹 화면으로 돌아가기</a></section>`;
+  const form = $("#login");
+  if (form) onSubmit(form, async form => {
+    await api(setup ? "setup" : "login", {method: "POST", body: body(form)});
+    if (setup) location.href = "/admin/events";
+    else await initialize();
+  });
+}
+
+function renderOperator() {
+  root.innerHTML = `<section class="operator-layout">
+    ${title("점수 입력", ctx.session.role === "admin" ? '<a class="button subtle" href="/admin">관리자 화면</a>' : "", ctx.session.username + " · 운영")}
+    <form class="panel stack" id="score-form" data-entry="existing">
+      ${select("종목", "event_id", [], "")}
+      <div class="segmented"><button type="button" data-entry-select="existing" aria-pressed="true">기존 참가자</button>
+        <button type="button" data-entry-select="new" aria-pressed="false">새 참가자</button></div>
+      <div id="existing-player" class="stack compact">${search("player-search", "닉네임 또는 참가 번호로 찾기")}
+        ${select("참가자", "participant_id", [], "")}</div>
+      <div id="new-player" class="form-grid" hidden>${field("닉네임", "name", "", 'maxlength="40" autocomplete="off"')}
+        ${field("참가 번호 (선택)", "number", "", 'maxlength="20" autocomplete="off"')}
+        <div class="form-actions span-grid"><button type="button" id="register-only" class="button subtle">참가자만 등록</button></div>
+      </div>
+      <p id="score-help" class="muted"></p>
+      ${field("점수", "score", "", 'required inputmode="decimal" autocomplete="off" maxlength="18" aria-describedby="score-help"')}
+      <div id="score-tools" hidden></div>
+      ${errorBox}${submit("기록 저장")}
+    </form>
+    <section class="panel"><div class="panel-head"><h2>최근 기록</h2><div id="operator-undo"></div></div>
+      <div id="operator-history"></div></section></section>`;
+  const form = $("#score-form");
+  form.elements.event_id.required = true;
+  let pending;
+  $$("[data-entry-select]").forEach(control => control.addEventListener("click", () => {
+    const isNew = control.dataset.entrySelect === "new";
+    form.dataset.entry = control.dataset.entrySelect;
+    $$("[data-entry-select]").forEach(b => b.setAttribute("aria-pressed", String(b === control)));
+    $("#existing-player").hidden = isNew;
+    $("#new-player").hidden = !isNew;
+    form.elements.name.required = isNew;
+    $(isNew ? "input[name=name]" : "#player-search").focus();
+    scoreHelp();
+  }));
+  const register = $("#register-only");
+  register.addEventListener("click", async () => {
+    if (form.dataset.saving || !form.elements.name.reportValidity()) return;
+    form.dataset.saving = "1";
+    register.disabled = true;
+    const feedback = $(".form-error", form);
+    feedback.hidden = true;
+    scoreHelp();
+    try {
+      const added = await save("participants", "POST",
+        {name: form.elements.name.value, number: form.elements.number.value}, "참가자를 등록했습니다.");
+      form.elements.name.value = "";
+      form.elements.number.value = "";
+      $("#player-search").value = "";
+      $("[data-entry-select=existing]").click();
+      await reload();
+      form.elements.participant_id.value = added.id;
+      form.elements.score.focus();
+    } catch (error) {
+      feedback.textContent = error.message;
+      feedback.hidden = false;
+    } finally {
+      delete form.dataset.saving;
+      register.disabled = false;
+      scoreHelp();
+    }
+  });
+  $("#player-search").addEventListener("input", syncOperator);
+  form.elements.event_id.addEventListener("change", () => {
+    form.elements.score.value = "";
+    $(".form-error", form).hidden = true;
+    try { sessionStorage.setItem("rankup:last-event", form.elements.event_id.value); } catch {}
+  });
+  form.addEventListener("change", scoreHelp);
+  $("#score-tools").addEventListener("click", event => {
+    const control = event.target.closest("button");
+    if (!control || form.dataset.saving) return;
+    const selected = ctx.data.events.find(item => item.id === form.elements.event_id.value);
+    if (!selected) return;
+    const feedback = $(".form-error", form);
+    feedback.hidden = true;
+    try { applyScoreTool(event.currentTarget, control, selected, form.elements.score); }
+    catch (error) { feedback.textContent = error.message; feedback.hidden = false; }
+  });
+  $("#score-tools").addEventListener("keydown", event => {
+    if (event.key === "Enter" && event.target.matches("[data-meters]")) {
+      event.preventDefault();
+      $("[data-score-convert]", event.currentTarget).click();
+    }
+  });
+  form.elements.score.addEventListener("input", () => { $(".form-error", form).hidden = true; });
+  onSubmit(form, async form => {
+    const entered = body(form);
+    const payload = {event_id: entered.event_id, score: entered.score,
+      ...(form.dataset.entry === "new" ? {participant: {name: entered.name, number: entered.number}} :
+        {participant_id: entered.participant_id})};
+    const key = JSON.stringify(payload);
+    if (pending?.key !== key) pending = {key, id: uuid()};
+    const record = await save("records", "POST", {...payload, request_id: pending.id}, "기록을 저장했습니다.");
+    pending = null;
+    form.elements.score.value = "";
+    if (form.dataset.entry === "new") {
+      $("[data-entry-select=existing]").click();
+      form.elements.name.value = "";
+      form.elements.number.value = "";
+    }
+    $("#player-search").value = "";
+    await reload();
+    form.elements.participant_id.value = record.participant_id;
+    form.elements.score.focus();
+  });
+  syncOperator(true);
+}
+
+function uuid() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  return [...bytes].map((byte, i) => ([4,6,8,10].includes(i) ? "-" : "") + byte.toString(16).padStart(2,"0")).join("");
+}
+
+function scoreHelp() {
+  const form = $("#score-form");
+  if (!form) return;
+  const event = ctx.data.events.find(item => item.id === form.elements.event_id.value && !item.deleted && item.status === "active");
+  const person = form.elements.participant_id.value;
+  const existing = form.dataset.entry === "existing";
+  const attempts = existing && person ? ctx.data.records.filter(r => !r.deleted && r.event_id === event?.id && r.participant_id === person).length : 0;
+  form.elements.participant_id.required = existing;
+  const input = form.elements.score;
+  input.inputMode = event?.decimals || Number(event?.minimum) < 0 ? "decimal" : "numeric";
+  const sport = sportFor(event);
+  const label = {baseball: "야구 점수", basketball: "성공 횟수", standing_jump: "측정 거리"}[sport] || "점수";
+  $("span", input.parentElement).textContent = label;
+  const tools = $("#score-tools");
+  const key = event ? JSON.stringify([event.id, sport, event.unit, event.hit_values]) : "";
+  if (tools.dataset.key !== key) {
+    tools.dataset.key = key;
+    tools.innerHTML = scoreTools(event);
+    tools.hidden = !tools.innerHTML;
+  }
+  $("#score-help").textContent = event ?
+    `${event.minimum}~${event.maximum} ${event.unit} · ${event.decimals ? "소수점 최대 4자리" : "정수"} · 도전 ${attempts}/${event.attempts}회` :
+    "진행 중인 종목을 등록하면 기록을 입력할 수 있습니다.";
+  $("button[type=submit]", form).disabled = Boolean(form.dataset.saving) || !event || attempts >= event.attempts;
+}
+
+function replaceOptions(el, options) {
+  const value = el.value;
+  const key = JSON.stringify(options);
+  if (el.dataset.options === key) return;
+  el.dataset.options = key;
+  el.innerHTML = options.map(([id,label]) => option(id,label,value)).join("");
+}
+
+function syncOperator(first = false) {
+  const form = $("#score-form");
+  if (!form) return;
+  const events = ctx.data.events.filter(item => !item.deleted && item.status === "active").sort((a,b) => a.order - b.order || a.name.localeCompare(b.name,"ko"));
+  replaceOptions(form.elements.event_id, [["","종목 선택"], ...events.map(item => [item.id, item.name + (item.public ? "" : " (비공개)")])]);
+  if (first === true) {
+    let remembered;
+    try { remembered = sessionStorage.getItem("rankup:last-event"); } catch {}
+    if (events.some(event => event.id === remembered)) form.elements.event_id.value = remembered;
+    else if (events.length === 1) form.elements.event_id.value = events[0].id;
+  }
+  const people = ctx.data.participants.filter(item => !item.deleted && contains(player(item), $("#player-search").value))
+    .sort((a,b) => a.name.localeCompare(b.name,"ko"));
+  replaceOptions(form.elements.participant_id, [["",people.length ? "참가자 선택" : "일치하는 참가자 없음"], ...people.map(item => [item.id, player(item)])]);
+  $("#operator-undo").innerHTML = ctx.data.last ? button("undo", "직전 입력 취소", ctx.data.last) : "";
+  $("#operator-history").innerHTML = records(ctx.data.records.filter(item => !item.deleted).slice(0,12));
+  scoreHelp();
+}
+
+let loadSequence = 0;
+export async function reload(draw = false) {
+  const request = ++loadSequence;
+  const data = await api("work");
+  if (request !== loadSequence) return;
+  ctx.data = data;
+  if (ctx.mode === "operator") syncOperator();
+  else if (draw) renderAdmin(root);
+}
+
+function failure(error) {
+  root.innerHTML = `<div class="panel auth-panel">${empty("운영 화면을 열 수 없습니다", error.message)}${button("reload", "다시 시도")}</div>`;
+  liveState(error.status ? "error" : "offline");
+}
+async function initialize() {
+  try {
+    ctx.session = await api("session");
+    setAuth(ctx.session);
+    $("#logout").hidden = !ctx.session.role;
+    if (!ctx.session.role) renderLogin();
+    else if (ctx.mode === "admin" && ctx.session.role !== "admin") {
+      root.innerHTML = `<div class="panel auth-panel">${empty("관리자 권한이 필요합니다")}<a class="button primary" href="/operator">운영자 화면</a></div>`;
+    } else {
+      ctx.data = await api("work");
+      if (ctx.mode === "admin") renderAdmin(root); else renderOperator();
+    }
+  } catch (error) { failure(error); }
+  finally { root.setAttribute("aria-busy", "false"); }
+}
+actions.reload = initialize;
+
+export async function startWork() {
+  root.addEventListener("click", async event => {
+    const control = event.target.closest("[data-action]");
+    if (!control || control.disabled) return;
+    try { await actions[control.dataset.action]?.(control.dataset.id, control); }
+    catch (error) { toast(error.message, true); }
+  });
+  $("#logout").addEventListener("click", async () => {
+    try { await api("logout", {method:"POST"}); location.reload(); }
+    catch (error) { if (error.status === 401) location.reload(); else toast(error.message, true); }
+  });
+  await initialize();
+  let refreshing = false;
+  liveFeed(async connected => {
+    if (refreshing) return;
+    refreshing = true;
+    try {
+      if (!ctx.session) await initialize();
+      else if (!ctx.dialog?.open && ctx.session.role && (ctx.mode === "operator" || ctx.section === "home" && ctx.session.role === "admin")) {
+        await reload(ctx.mode === "admin");
+      }
+      liveState(connected ? "online" : "offline");
+    } catch (error) {
+      liveState(error.status ? "error" : "offline");
+      if (error.status === 401) await initialize();
+      else if (error.status === 503) failure(error);
+    } finally { refreshing = false; }
+  });
+}
+
+

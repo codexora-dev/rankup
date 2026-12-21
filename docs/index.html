@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0a0e1b">
+  <title>뭉탱이 월드 · RankUp 미리보기</title>
+  <link rel="icon" href="./static/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./static/app.css">
+</head>
+<body data-mode="preview" data-section="">
+  <a class="skip" href="#main">본문으로 이동</a>
+  <header class="topbar">
+    <div class="top-inner">
+      <a class="brand" href="./" aria-label="RankUp 관람 화면"><img src="./static/mark.svg" alt=""><span>Rank<span class="brand-up">Up</span><small>LIVE SCOREBOARD</small></span></a>
+      <nav class="top-nav" aria-label="화면 이동">
+        <a href="#rankings">종목 미리보기</a>
+        <a href="#connect">현장 접속</a>
+      </nav>
+      <div class="top-right">
+        <span class="preview-label">디자인 미리보기</span>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="frame">
+    <section class="hero" id="hero">
+      <div class="hero-copy">
+        <div class="hero-date" id="hero-date">12월 24일</div>
+        <div class="hero-festival" id="festival">학교 축제</div>
+        <h1 id="booth">뭉탱이 월드</h1>
+        <img class="booth-logo" id="booth-logo" alt="" hidden>
+        <p>스포츠 부스 스코어보드</p>
+        <a class="button primary hero-action" href="#rankings">화면 미리보기 <span aria-hidden="true">↓</span></a>
+      </div>
+    </section>
+    <div class="board-grid" id="rankings">
+      <div class="board-main">
+        <div class="section-head">
+          <div><span class="eyebrow">LEADERBOARD</span><h2>스포츠 랭킹 예시</h2></div>
+        </div>
+        <div id="event-boards" class="event-boards" hidden></div>
+        <div id="board-message" class="rank-list" role="status"><div class="empty">랭킹을 불러오는 중입니다.</div></div>
+      </div>
+      <aside class="board-side preview-side" aria-label="현장 접속 안내">
+        <section class="side-card preview-connect" id="connect">
+          <span class="side-icon" data-icon="activity"></span>
+          <h2>현장 서버 접속</h2>
+          <p>이 화면의 기록은 디자인을 보여주는 예시입니다. 실시간 순위는 축제 서버가 켜져 있을 때 열립니다. 현장에서는 서버와 같은 Wi-Fi에 연결하세요.</p>
+          <form id="connect-form" class="stack compact">
+            <label class="field"><span>현장 서버 주소</span><input name="server" type="text" placeholder="192.168.0.10:8000" required maxlength="300" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
+            <button class="button primary" type="submit">실시간 랭킹 열기 ↗</button>
+            <p id="connect-error" class="form-error" role="alert" hidden></p>
+          </form>
+          <p class="muted">주소는 부스 전광판의 QR이나 운영진 안내에서 확인하세요.</p>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <footer class="frame footer"><span>RankUp</span><a href="https://github.com/codexora-dev/rankup">프로젝트 저장소</a></footer>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <script type="module" src="./static/preview.js"></script>
+</body>
+</html>
