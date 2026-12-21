@@ -32,9 +32,9 @@ def main():
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--recover", type=Path, metavar="BACKUP_ZIP")
     tunnel_options = parser.add_mutually_exclusive_group()
-    tunnel_options.add_argument("--tunnel", action="store_true", help="외부 접속용 Cloudflare Tunnel 시작")
-    tunnel_options.add_argument("--no-tunnel", dest="tunnel", action="store_false", help="현장 LAN에서만 실행 (기본값)")
-    parser.set_defaults(tunnel=False)
+    tunnel_options.add_argument("--tunnel", action="store_true", help="외부 접속용 Cloudflare Tunnel 시작 (기본값)")
+    tunnel_options.add_argument("--no-tunnel", dest="tunnel", action="store_false", help="현장 LAN에서만 실행")
+    parser.set_defaults(tunnel=True)
     args = parser.parse_args()
     args.data_dir.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(

@@ -4,7 +4,7 @@
 
 [공개 디자인 미리보기](https://codexora-dev.github.io/rankup/)
 
-GitHub Pages에는 보기 전용 예시만 표시됩니다. 현장에서는 서버 노트북과 같은 Wi-Fi의 브라우저에서 운영합니다. 공개 페이지의 **현장 서버 접속**에 전광판 QR의 주소를 입력하면 실제 랭킹이 새 탭에서 열립니다. 관리자 **운영 현황 → 현장 안내**에서는 현장 주소가 채워진 미리보기 링크를 열 수 있습니다.
+GitHub Pages에는 보기 전용 예시만 표시됩니다. 현장에서는 서버 노트북과 같은 Wi-Fi의 브라우저에서 운영합니다. 공개 페이지의 **현장 서버 접속**에 전광판 QR의 주소를 입력하면 실제 랭킹이 새 탭에서 열립니다. 서버 창에 표시된 Cloudflare HTTPS 주소로도 접속할 수 있습니다. 관리자 **운영 현황 → 현장 안내**에서는 현장 주소가 채워진 미리보기 링크를 열 수 있습니다.
 
 ## 축제 당일 시작
 
@@ -21,7 +21,9 @@ GitHub Pages에는 보기 전용 예시만 표시됩니다. 현장에서는 서�
 | 점수 입력 | `/operator` | 참가자만 등록, 등록과 함께 점수 저장, 본인 기록 수정, 직전 입력 취소 |
 | 관리 | `/admin` | 종목·참가자·기록·디자인·백업·계정 및 서버 상태 |
 
-기본 실행은 현장 LAN용입니다. 기존 Cloudflare 외부 접속이 필요한 경우에만 PowerShell에서 ` .\RankUp.exe --tunnel `을 사용합니다. GitHub Pages 배포는 외부 터널을 열지 않습니다.
+실행 파일과 같은 폴더에 `cloudflared-windows-amd64.exe`가 있으면 RankUp 시작 시 Cloudflare Quick Tunnel이 자동으로 시작됩니다. 외부에서 접속할 때는 서버 창에 표시되는 `https://…trycloudflare.com` 주소를 사용합니다. 이 주소는 서버를 다시 켤 때 바뀌므로 GitHub Pages의 **현장 서버 접속**에는 현재 주소를 입력하세요. [Cloudflare Quick Tunnels 안내](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+
+현장 Wi-Fi에서만 운영하려면 PowerShell에서 `.\RankUp.exe --no-tunnel`을 사용하세요. 도우미 실행 파일이 없으면 RankUp은 현장 LAN에서 계속 실행됩니다.
 
 서버와 기기는 서로 통신할 수 있는 신뢰 가능한 사설 Wi-Fi에 연결합니다. 학교 게스트 Wi-Fi에서 기기 간 통신이 차단될 수 있으므로 축제 전에 사용할 휴대폰 두 대와 TV로 점수 입력 및 QR을 확인합니다. Windows 방화벽에서 요청하면 축제에 쓰는 사설 네트워크에만 허용합니다. 네트워크 어댑터가 여러 개라 QR에 다른 주소가 표시되면 **설정 → QR에 사용할 서버 주소**에 휴대폰에서 실제로 열리는 `http://서버IP:8000`을 입력합니다. 외부 인터넷에 포트를 공개하지 않습니다. 초기 관리자 설정과 서버 종료 버튼은 서버 노트북의 루프백 주소에서 사용할 수 있습니다.
 
