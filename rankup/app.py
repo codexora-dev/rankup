@@ -24,7 +24,7 @@ from .models import (Credentials, Design, EventInput, Login, MUSIC_LIMIT, Partic
                      RecordEdit, RecordInput, ResetInput, Settings, State, User, UserEdit, new_id, now)
 from .music import check_music, music_response
 from .network import local_urls, public_url
-from .operations import (add_participant, check_participant, find, new_record, note,
+from .operations import (add_participant, anonymous_name, check_participant, find, new_record, note,
                          save_event, update_record)
 from .ranking import public_board
 from .storage import StorageError, Store
@@ -136,6 +136,7 @@ def create_app(directory, port=8000, shutdown=None):
         error = exc.errors()[0]
         field = str(error["loc"][-1])
         labels = {"score": "점수", "minimum": "최솟값", "maximum": "최댓값", "name": "이름",
+                  "number": "참가 번호 (숫자만)", "student_id": "학번 (숫자만)", "real_name": "실제 이름 (글자만)",
                   "password": "비밀번호 (10~128자)", "username": "계정 이름 (영문·숫자·._- 3~32자)"}
         message = error["msg"].removeprefix("Value error, ") if error["type"] == "value_error" else (
             f"{labels[field]} 입력값을 확인하세요." if field in labels else "입력값의 형식 또는 범위를 확인하세요."
@@ -288,7 +289,8 @@ def create_app(directory, port=8000, shutdown=None):
         ]
         last = next((r for r in reversed(state.records) if r.actor == user.id and not r.deleted), None)
         data = {"events": [e.model_dump(mode="json") | {"archived": e.archived} for e in events],
-                "participants": participants, "records": records, "revision": state.revision,
+                "participants": participants if user.role == "admin" else [p.public_data() for p in participants],
+                "records": records, "revision": state.revision,
                 "reset_counts": {"participants": len(state.participants), "records": len(state.records)},
                 "last": last.id if last and last.version == 1 else None}
         if user.role == "admin":
@@ -318,7 +320,8 @@ def create_app(directory, port=8000, shutdown=None):
         attempts = [{"event_id": record.event_id, "participant_id": record.participant_id}
                     for record in state.records if not record.deleted
                     and record.event_id in active_events and record.participant_id in active_people]
-        return {"events": events, "participants": participants, "records": attempts, "last": None}
+        return {"events": events, "participants": [person.public_data() for person in participants],
+                "records": attempts, "last": None}
 
     @app.post("/api/score/records", dependencies=[Depends(require_score_access), writes])
     def venue_record(data: RecordInput):
@@ -371,15 +374,20 @@ def create_app(directory, port=8000, shutdown=None):
 
     @app.post("/api/participants", dependencies=[writes])
     def participant_add(request: Request, data: ParticipantInput):
-        return mutate(request, lambda state, user: add_participant(state, user, data))
+        return mutate(request, lambda state, user: add_participant(state, user, data).public_data())
 
     @app.put("/api/participants/{identifier}", dependencies=[writes])
     def participant_edit(request: Request, identifier: str, data: ParticipantInput):
         def update(state, user):
             participant = find(state.participants, identifier)
-            check_participant(state, data, identifier)
             before = participant.model_copy()
-            participant.name, participant.number = data.name, data.number
+            updates = data.model_dump()
+            if data.anonymous:
+                updates["name"] = participant.name if participant.anonymous else anonymous_name(state)
+            updated = participant.model_copy(update=updates)
+            check_participant(state, updated, identifier)
+            state.participants[state.participants.index(participant)] = updated
+            participant = updated
             note(state, user, "participant.edit", participant.id, before, participant)
             return participant
         return mutate(request, update, admin=True)

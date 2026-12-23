@@ -86,7 +86,7 @@ def test_concurrent_consistency_and_validation(server):
     headers = setup(client)
     event_id = event(client, headers, maximum=10, attempts=2)
     same = entry(event_id, "같은 요청", "8")
-    unique = [entry(event_id, f"참가-{i}", i % 10) for i in range(12)]
+    unique = [entry(event_id, "참가 " + chr(65 + i), i % 10) for i in range(12)]
     with ThreadPoolExecutor(max_workers=8) as pool:
         responses = list(pool.map(lambda p: client.post("/api/records", json=p, headers=headers), unique + [same] * 4))
     assert all(r.status_code == 200 for r in responses)
@@ -231,6 +231,45 @@ def test_atomic_write_failure(tmp_path, monkeypatch):
     assert store.path.read_bytes() == original
     assert store.snapshot().design.booth == "뭉탱이 월드"
     assert not list(tmp_path.glob(".rankup-*"))
+
+
+def test_anonymous_registration_and_private_fields(server):
+    app, admin = server
+    admin_headers = setup(admin)
+    event_id = event(admin, admin_headers, decimals=True)
+    venue = TestClient(app, base_url="http://192.168.1.10:8000", client=("192.168.1.30", 1234))
+    operator = TestClient(app)
+    operator_account = {"username": "privacy-operator", "password": "test-operator-password"}
+    assert admin.post("/api/accounts", json=operator_account, headers=admin_headers).status_code == 200
+    operator_headers = authorized(operator.post("/api/login", json=operator_account, headers=KEY))
+
+    for score in ("1e1", "6점", "0x10", "2.12345", True):
+        assert venue.post("/api/score/records", json=entry(event_id, "등록", score), headers=KEY).status_code == 422
+    for fields in ({"name": "참가1"}, {"number": "a001"}, {"student_id": "01 02"}, {"real_name": "홍길동1"}):
+        invalid = entry(event_id, "등록", "3.25", participant={"name": "등록", **fields})
+        assert venue.post("/api/score/records", json=invalid, headers=KEY).status_code == 422
+    assert venue.get("/api/score").json()["participants"] == []
+
+    payload = entry(event_id, None, "32.5", participant={
+        "anonymous": True, "number": "007", "student_id": "01023", "real_name": "검증 학생"
+    })
+    first = venue.post("/api/score/records", json=payload, headers=KEY)
+    assert first.status_code == 200
+    assert venue.post("/api/score/records", json=payload, headers=KEY).json()["id"] == first.json()["id"]
+    person_id = first.json()["participant_id"]
+    second = operator.post("/api/participants", json={"anonymous": True}, headers=operator_headers)
+    assert second.status_code == 200
+    assert second.json()["name"].startswith("익명 ")
+    assert operator.put("/api/participants/" + person_id, json={"anonymous": True}, headers=operator_headers).status_code == 403
+
+    admin_data = admin.get("/api/work").json()
+    person = next(p for p in admin_data["participants"] if p["id"] == person_id)
+    assert person["name"].startswith("익명 ") and person["name"] != second.json()["name"]
+    assert (person["number"], person["student_id"], person["real_name"]) == ("007", "01023", "검증 학생")
+    for response in (first, second, venue.get("/api/board"), venue.get("/api/score"), operator.get("/api/work")):
+        for private in ("student_id", "real_name", "01023", "검증 학생"):
+            assert private not in response.text
+    assert "검증 학생" not in str(admin_data["audit"])
 
 
 def test_venue_score_is_local_and_reset_requires_role_and_confirmation(server):

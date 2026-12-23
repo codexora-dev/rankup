@@ -1,9 +1,15 @@
+from hashlib import sha256
+
 from fastapi import HTTPException
 
-from .models import Audit, Event, Participant, Record, now
+from .models import Audit, Event, Participant, Record, new_id, now
 
 
 def json_data(model):
+    if isinstance(model, Participant):
+        return model.public_data()
+    if isinstance(model, Record):
+        return model.model_dump(mode="json", exclude={"request_input"})
     return model.model_dump(mode="json") if model is not None else None
 
 
@@ -32,9 +38,21 @@ def check_participant(state, data, excluding=None):
             raise HTTPException(409, "이미 등록된 닉네임 또는 참가 번호입니다.")
 
 
+def anonymous_name(state):
+    existing = {item.name.casefold() for item in state.participants}
+    while True:
+        suffix = new_id()[:8].translate(str.maketrans("0123456789", "GHIJKLMNOP")).upper()
+        name = "익명 " + suffix
+        if name.casefold() not in existing:
+            return name
+
+
 def add_participant(state, user, data):
-    check_participant(state, data)
-    player = Participant(**data.model_dump())
+    details = data.model_dump()
+    if data.anonymous:
+        details["name"] = anonymous_name(state)
+    player = Participant(**details)
+    check_participant(state, player)
     state.participants.append(player)
     note(state, user, "participant.add", player.id, after=player)
     return player
@@ -66,8 +84,13 @@ def new_record(state, user, data):
     identifier = data.request_id.hex
     original = next((r for r in state.records if r.id == identifier), None)
     raw = data.model_dump_json(exclude={"request_id"})
+    fingerprint = "sha256:" + sha256(raw.encode("utf-8")).hexdigest()
     if original:
-        if original.actor != user.id or original.request_input != raw:
+        legacy = data.model_dump_json(exclude={"request_id": True, "participant": {"anonymous", "student_id", "real_name"}})
+        old_format = (not data.participant or not any(
+            (data.participant.anonymous, data.participant.student_id, data.participant.real_name)
+        )) and original.request_input == legacy
+        if original.actor != user.id or not (original.request_input == fingerprint or old_format):
             raise HTTPException(409, "이미 사용된 저장 요청입니다.")
         return original
     event = find(state.events, data.event_id)
@@ -82,7 +105,7 @@ def new_record(state, user, data):
     if attempts >= event.attempts:
         raise HTTPException(409, "최대 도전 횟수에 도달했습니다.")
     record = Record(id=identifier, event_id=event.id, participant_id=player.id,
-                    score=data.score, actor=user.id, request_input=raw)
+                    score=data.score, actor=user.id, request_input=fingerprint)
     state.records.append(record)
     note(state, user, "record.add", record.id, after=record)
     return record

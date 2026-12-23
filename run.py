@@ -2,7 +2,6 @@ import argparse
 import json
 import logging
 import socket
-import subprocess
 import sys
 import webbrowser
 from logging.handlers import RotatingFileHandler
@@ -14,7 +13,7 @@ import uvicorn
 from rankup.app import create_app
 from rankup.network import local_urls
 from rankup.storage import StorageError, Store
-from rankup.tunnel import TunnelScope
+from rankup.tunnel import QuickTunnel, TunnelScope
 
 
 class RankUpServer(uvicorn.Server):
@@ -111,12 +110,10 @@ def main():
                 try:
                     tunnel_socket = socket.create_server(("127.0.0.1", 0))
                     tunnel_port = tunnel_socket.getsockname()[1]
-                    tunnel = subprocess.Popen(
-                        [str(binary), "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{tunnel_port}"]
-                    )
+                    tunnel = QuickTunnel(binary, tunnel_port)
+                    tunnel.start()
                     sockets.append(tunnel_socket)
                     server.config.app = TunnelScope(server.config.app, tunnel_port)
-                    print("Cloudflare Tunnel 시작 중: 아래 https 주소를 사용하세요.", flush=True)
                 except OSError as exc:
                     if tunnel_socket is not None:
                         tunnel_socket.close()
@@ -129,13 +126,8 @@ def main():
     finally:
         for listener in sockets:
             listener.close()
-        if tunnel is not None and tunnel.poll() is None:
-            tunnel.terminate()
-            try:
-                tunnel.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                tunnel.kill()
-                tunnel.wait()
+        if tunnel is not None:
+            tunnel.close()
 
     return 0 if server.started else 1
 

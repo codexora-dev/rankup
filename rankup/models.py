@@ -1,4 +1,5 @@
 import base64
+import re
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -7,7 +8,7 @@ from unicodedata import normalize
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 
 def now():
@@ -118,20 +119,54 @@ class Event(EventInput):
 
 
 class ParticipantInput(Model):
+    model_config = ConfigDict(str_strip_whitespace=False)
+
+    name: Annotated[str, StringConstraints(max_length=40, pattern=r"^[\p{L}\p{M} ]*$")] = ""
+    number: Annotated[str, StringConstraints(max_length=20, pattern=r"^[0-9]*$")] = ""
+    anonymous: bool = False
+    student_id: Annotated[str, StringConstraints(max_length=20, pattern=r"^[0-9]*$")] = ""
+    real_name: Annotated[str, StringConstraints(max_length=60, pattern=r"^[\p{L}\p{M} ]*$")] = ""
+
+    @field_validator("name", "real_name")
+    @classmethod
+    def trim_spaces(cls, value):
+        return value.strip(" ")
+
+    @model_validator(mode="after")
+    def require_nickname(self):
+        if not self.anonymous and not self.name:
+            raise ValueError("닉네임을 입력하거나 익명 등록을 선택하세요.")
+        return self
+
+
+class Participant(Model):
+    # Historical nicknames and numbers remain readable.
     name: Name = Field(max_length=40)
     number: Annotated[str, StringConstraints(max_length=20)] = ""
-
-
-class Participant(ParticipantInput):
+    anonymous: bool = False
+    student_id: str = ""
+    real_name: str = ""
     id: str = Field(default_factory=new_id)
     deleted: bool = False
+
+    def public_data(self):
+        return self.model_dump(include={"id", "name", "number", "anonymous", "deleted"})
+
+
+def plain_score(value):
+    if not re.fullmatch(r"-?[0-9]+(?:\.[0-9]{1,4})?", str(value)):
+        raise ValueError("점수는 숫자로 입력하세요. 소수점은 최대 4자리입니다.")
+    return value
+
+
+EnteredScore = Annotated[Score, BeforeValidator(plain_score)]
 
 
 class RecordInput(Model):
     event_id: str
     participant_id: str | None = None
     participant: ParticipantInput | None = None
-    score: Score
+    score: EnteredScore
     request_id: UUID
 
 
@@ -141,7 +176,7 @@ class ResetInput(Model):
 
 
 class RecordEdit(Model):
-    score: Score
+    score: EnteredScore
     version: Annotated[int, Field(ge=1)]
 
 

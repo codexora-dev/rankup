@@ -18,6 +18,53 @@ export const title = (label, actions = "", detail = "") => `<div class="work-hea
 export const errorBox = '<p class="form-error" role="alert" hidden></p>';
 export const notice = text => text ? `<p class="warning" role="alert">${e(text)}</p>` : "";
 export const body = form => Object.fromEntries(new FormData(form));
+export function participantFields(item) {
+  return `<div class="span-grid">${check("익명 등록 (닉네임 자동 생성)", "anonymous", item?.anonymous)}</div>
+    ${field("닉네임", "name", item?.anonymous ? "" : item?.name, 'maxlength="40" autocomplete="off" pattern="[\\p{L}\\p{M} ]+" title="글자와 띄어쓰기만 입력하세요"')}
+    ${field("참가 번호 (선택)", "number", item?.number, 'maxlength="20" inputmode="numeric" autocomplete="off" pattern="[0-9]+" title="숫자만 입력하세요"')}
+    ${field("학번 (선택 · 비공개)", "student_id", item?.student_id, 'maxlength="20" inputmode="numeric" autocomplete="off" pattern="[0-9]+" title="숫자만 입력하세요"')}
+    ${field("실제 이름 (선택 · 비공개)", "real_name", item?.real_name, 'maxlength="60" autocomplete="off" pattern="[\\p{L}\\p{M} ]+" title="글자와 띄어쓰기만 입력하세요"')}`;
+}
+
+export function bindParticipantFields(form) {
+  for (const key of ["name", "real_name"]) restrictInput(form.elements[key], /^[\p{L}\p{M} ]*$/u);
+  for (const key of ["number", "student_id"]) restrictInput(form.elements[key], /^[0-9]*$/);
+}
+
+function restrictInput(input, pattern) {
+  input.addEventListener("beforeinput", event => {
+    if (event.isComposing || event.data == null || !event.inputType.startsWith("insert")) return;
+    const proposed = input.value.slice(0, input.selectionStart) + event.data + input.value.slice(input.selectionEnd);
+    if (!pattern.test(proposed)) event.preventDefault();
+  });
+}
+
+export function syncParticipantFields(form, enabled = true) {
+  const {anonymous, name, number, student_id, real_name} = form.elements;
+  for (const control of [anonymous, number, student_id, real_name]) control.disabled = !enabled;
+  name.disabled = !enabled || anonymous.checked;
+  name.required = !name.disabled;
+  name.placeholder = anonymous.checked ? "등록하면 자동 생성됩니다" : "";
+}
+
+export function participantPayload(form) {
+  const {name, number, student_id, real_name, anonymous} = form.elements;
+  return {name: name.disabled ? "" : name.value, number: number.value, student_id: student_id.value,
+    real_name: real_name.value, anonymous: anonymous.checked};
+}
+
+function clearParticipant(form) {
+  for (const key of ["name", "number", "student_id", "real_name"]) form.elements[key].value = "";
+  form.elements.anonymous.checked = false;
+}
+
+function scoreFormat(input, event) {
+  const negative = Number(event?.minimum) < 0;
+  input.inputMode = event?.decimals || negative ? "decimal" : "numeric";
+  input.pattern = (negative ? "-?" : "") + "[0-9]+" + (event?.decimals ? "(?:[.][0-9]{1,4})?" : "");
+  input.title = event?.decimals ? "숫자를 입력하세요. 소수점 이하는 최대 네 자리입니다." : "정수를 입력하세요.";
+}
+
 export const player = item => item ? item.name + (item.number ? " #" + item.number : "") : "삭제된 참가자";
 export const contains = (value, query) => value.toLowerCase().includes(query.trim().toLowerCase());
 export const index = items => new Map(items.map(item => [item.id, item]));
@@ -95,10 +142,14 @@ export function records(items, controls = true) {
 
 actions["record-edit"] = id => {
   const record = ctx.data.records.find(item => item.id === id);
-  dialog("기록 수정", field("점수", "score", record.score, 'required inputmode="decimal"'), async form => {
+  const event = ctx.data.events.find(item => item.id === record.event_id);
+  const editor = dialog("기록 수정", field("점수", "score", record.score, 'required maxlength="18"'), async form => {
     await save("records/" + id, "PUT", {score: form.elements.score.value, version: record.version});
     await reload(true);
   });
+  const input = $("input[name=score]", editor);
+  scoreFormat(input, event);
+  restrictInput(input, /^-?[0-9]*(?:[.][0-9]*)?$/);
 };
 actions["record-delete"] = id => {
   const record = ctx.data.records.find(item => item.id === id);
@@ -148,8 +199,7 @@ function renderOperator() {
         <button type="button" data-entry-select="new" aria-pressed="false">새 참가자</button></div>
       <div id="existing-player" class="stack compact">${search("player-search", "닉네임 또는 참가 번호로 찾기")}
         ${select("참가자", "participant_id", [], "")}</div>
-      <div id="new-player" class="form-grid" hidden>${field("닉네임", "name", "", 'maxlength="40" autocomplete="off"')}
-        ${field("참가 번호 (선택)", "number", "", 'maxlength="20" autocomplete="off"')}
+      <div id="new-player" class="form-grid" hidden>${participantFields()}
         ${venue ? "" : '<div class="form-actions span-grid"><button type="button" id="register-only" class="button subtle">참가자만 등록</button></div>'}
       </div>
       <p id="score-help" class="muted"></p>
@@ -162,6 +212,11 @@ function renderOperator() {
       ${button("reset-results", "참가자·점수 초기화", "", "danger")}</div>`}</section>`;
   const form = $("#score-form");
   form.elements.event_id.required = true;
+  bindParticipantFields(form);
+  restrictInput(form.elements.score, /^-?[0-9]*(?:[.][0-9]*)?$/);
+  const syncNewPlayer = () => syncParticipantFields(form, form.dataset.entry === "new");
+  syncNewPlayer();
+  form.elements.anonymous.addEventListener("change", syncNewPlayer);
   let pending;
   $$("[data-entry-select]").forEach(control => control.addEventListener("click", () => {
     const isNew = control.dataset.entrySelect === "new";
@@ -169,13 +224,13 @@ function renderOperator() {
     $$("[data-entry-select]").forEach(b => b.setAttribute("aria-pressed", String(b === control)));
     $("#existing-player").hidden = isNew;
     $("#new-player").hidden = !isNew;
-    form.elements.name.required = isNew;
-    $(isNew ? "input[name=name]" : "#player-search").focus();
+    syncNewPlayer();
+    (isNew ? (form.elements.name.disabled ? form.elements.anonymous : form.elements.name) : $("#player-search")).focus();
     scoreHelp();
   }));
   const register = $("#register-only");
   register?.addEventListener("click", async () => {
-    if (form.dataset.saving || !form.elements.name.reportValidity()) return;
+    if (form.dataset.saving || $$("#new-player input").some(input => !input.reportValidity())) return;
     form.dataset.saving = "1";
     register.disabled = true;
     const feedback = $(".form-error", form);
@@ -183,9 +238,8 @@ function renderOperator() {
     scoreHelp();
     try {
       const added = await save("participants", "POST",
-        {name: form.elements.name.value, number: form.elements.number.value}, "참가자를 등록했습니다.");
-      form.elements.name.value = "";
-      form.elements.number.value = "";
+        participantPayload(form), "참가자를 등록했습니다.");
+      clearParticipant(form);
       $("#player-search").value = "";
       $("[data-entry-select=existing]").click();
       await reload();
@@ -227,7 +281,7 @@ function renderOperator() {
   onSubmit(form, async form => {
     const entered = body(form);
     const payload = {event_id: entered.event_id, score: entered.score,
-      ...(form.dataset.entry === "new" ? {participant: {name: entered.name, number: entered.number}} :
+      ...(form.dataset.entry === "new" ? {participant: participantPayload(form)} :
         {participant_id: entered.participant_id})};
     const key = JSON.stringify(payload);
     if (pending?.key !== key) pending = {key, id: uuid()};
@@ -235,9 +289,8 @@ function renderOperator() {
     pending = null;
     form.elements.score.value = "";
     if (form.dataset.entry === "new") {
+      clearParticipant(form);
       $("[data-entry-select=existing]").click();
-      form.elements.name.value = "";
-      form.elements.number.value = "";
     }
     $("#player-search").value = "";
     await reload();
@@ -263,7 +316,7 @@ function scoreHelp() {
   const attempts = existing && person ? ctx.data.records.filter(r => !r.deleted && r.event_id === event?.id && r.participant_id === person).length : 0;
   form.elements.participant_id.required = existing;
   const input = form.elements.score;
-  input.inputMode = event?.decimals || Number(event?.minimum) < 0 ? "decimal" : "numeric";
+  scoreFormat(input, event);
   const sport = sportFor(event);
   const label = sport === "standing_jump" ? "측정 거리" : "점수";
   $("span", input.parentElement).textContent = label;
@@ -273,6 +326,8 @@ function scoreHelp() {
     tools.dataset.key = key;
     tools.innerHTML = scoreTools(event);
     tools.hidden = !tools.innerHTML;
+    const meters = $("[data-meters]", tools);
+    if (meters) restrictInput(meters, /^[0-9]*(?:[.][0-9]*)?$/);
   }
   $("#score-help").textContent = event ?
     `${event.minimum}~${event.maximum} ${event.unit} · ${event.decimals ? "소수점 최대 4자리" : "정수"} · 도전 ${attempts}/${event.attempts}회` :

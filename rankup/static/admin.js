@@ -1,6 +1,7 @@
 import {$, $$, dateTime, empty, escape as e, icon} from "./common.js";
-import {actions, body, button, check, confirmAction, contains, ctx, dialog, errorBox,
-  field, index, notice, onSubmit, player, records, reload, save, search, select, statuses, submit, table, title} from "./work.js";
+import {actions, bindParticipantFields, body, button, check, confirmAction, contains, ctx, dialog, errorBox,
+  field, index, notice, onSubmit, participantFields, participantPayload, player, records, reload,
+  save, search, select, statuses, submit, syncParticipantFields, table, title} from "./work.js";
 import {designPage, settingsPage, backupsPage, bindConfig, bindActions} from "./config.js";
 import {sportFor, sportPresets} from "./sports.js";
 
@@ -106,19 +107,23 @@ function participantsPage() {
 }
 
 function participantEditor(item) {
-  dialog(item ? "참가자 수정" : "참가자 추가",
-    field("닉네임","name",item?.name,'required maxlength="40"') + field("참가 번호 (선택)","number",item?.number,'maxlength="20"'),
-  async form => {
-    await save(item ? "participants/" + item.id : "participants",item ? "PUT" : "POST",body(form));
+  const editor = dialog(item ? "참가자 수정" : "참가자 추가", participantFields(item), async form => {
+    await save(item ? "participants/" + item.id : "participants", item ? "PUT" : "POST", participantPayload(form));
     await reload(true);
   });
+  const form = $("form", editor);
+  bindParticipantFields(form);
+  syncParticipantFields(form);
+  form.elements.anonymous.addEventListener("change", () => syncParticipantFields(form));
 }
 
 function participantDetails(id) {
   const items = ctx.data.records.filter(item => item.participant_id === id);
   const counts = ctx.data.events.map(event => [e(event.name),items.filter(item => !item.deleted && item.event_id === event.id).length])
     .filter(([,count]) => count);
-  dialog(player(ctx.data.participants.find(item => item.id === id)), `<h3>종목별 도전 횟수</h3>
+  const person = ctx.data.participants.find(item => item.id === id);
+  dialog(player(person), `<dl class="facts"><div><dt>학번 (비공개)</dt><dd>${e(person.student_id || "—")}</dd></div>
+    <div><dt>실제 이름 (비공개)</dt><dd>${e(person.real_name || "—")}</dd></div></dl><h3>종목별 도전 횟수</h3>
     ${table(["종목","도전"],counts)}<h3>전체 기록</h3>${records(items,false)}`);
 }
 
