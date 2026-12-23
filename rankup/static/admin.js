@@ -41,9 +41,7 @@ function dashboard() {
       <dl class="facts"><div><dt>서버 상태</dt><dd>실행 중 · ${Math.floor(minutes / 60)}시간 ${minutes % 60}분</dd></div>
         <div><dt>마지막 백업</dt><dd>${e(dateTime(health.last_backup))} ${health.backup_error ? "· 확인 필요" : health.last_backup ? "· 정상" : ""}</dd></div>
         <div><dt>다음 자동 백업</dt><dd>${e(dateTime(health.next_backup))}</dd></div>
-        <div><dt>접속 주소</dt><dd>${health.addresses.map(url => `<a href="${e(url)}">${e(url)}</a>`).join(" · ")}</dd></div>
-        <div><dt>현장 안내</dt><dd><a target="_blank" rel="noopener noreferrer"
-          href="https://codexora-dev.github.io/rankup/#server=${encodeURIComponent(health.public_url.slice(0, -"/leaderboard".length))}">공개 미리보기와 현장 접속 링크 ↗</a></dd></div></dl></section>
+        <div><dt>접속 주소</dt><dd>${health.addresses.map(url => `<a href="${e(url)}">${e(url)}</a>`).join(" · ")}</dd></div></dl></section>
     <section class="panel"><div class="panel-head"><h2>최근 기록</h2><a href="/admin/records">전체 기록</a></div>
       ${records(d.records.filter(item => !item.deleted).slice(0,5), false)}</section>
     <section class="panel"><div class="panel-head"><h2>최근 운영 활동</h2></div>${audit(d.audit.slice(0,8))}</section>`;

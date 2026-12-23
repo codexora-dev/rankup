@@ -1,4 +1,4 @@
-import {$, initIcons} from "./common.js";
+import {$} from "./common.js";
 import {renderPreview} from "./board.js";
 import {sportPresets} from "./sports.js";
 
@@ -15,23 +15,6 @@ const example = {
   }))
 };
 
-const supplied = new URLSearchParams(location.hash.slice(1)).get("server");
-if (supplied) {
-  try {
-    const target = new URL(supplied);
-    if (["http:", "https:"].includes(target.protocol) && target.hostname &&
-        !target.username && !target.password) {
-      const link = $("#live-link");
-      link.href = new URL("/leaderboard", target).href;
-      link.hidden = false;
-      $("#venue-hint").hidden = true;
-    }
-  } catch {
-    // A malformed link leaves the public preview available.
-  }
-}
-
-initIcons();
 renderPreview({
   design: {
     festival: $("#festival").textContent, booth: $("#booth").textContent, date: $("#hero-date").textContent,

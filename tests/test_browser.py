@@ -290,15 +290,12 @@ def test_public_pages_works_without_rankup_server(tmp_path):
                 expect(page.get_by_role("table")).to_have_count(1)
                 expect(page.get_by_role("textbox")).to_have_count(0)
                 expect(page.get_by_text("192.168.0.10", exact=False)).to_have_count(0)
-                expect(page.get_by_role("link", name="실시간 랭킹 열기")).to_have_attribute(
-                    "href", "http://192.168.0.10:8000/leaderboard")
+                expect(page.get_by_role("link", name="실시간 랭킹 열기")).to_have_count(0)
+                expect(page.get_by_role("link", name="현장 접속")).to_have_count(0)
+                expect(page.get_by_role("heading", name="현장 서버 접속")).to_have_count(0)
                 expect(page.get_by_role("link", name="운영자")).to_have_count(0)
                 expect(page.get_by_role("button", name="기록 저장")).to_have_count(0)
                 assert all(url.startswith(base + "/rankup/") for url in requests)
-                page.goto(base + "/rankup/#server=javascript%3A%2F%2Finvalid")
-                page.reload()
-                expect(page.locator("#live-link")).to_be_hidden()
-                expect(page.get_by_text("부스 QR을 스캔", exact=False)).to_be_visible()
         finally:
             server.shutdown()
             thread.join(timeout=5)
