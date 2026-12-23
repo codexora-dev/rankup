@@ -3,6 +3,8 @@ import socket
 import subprocess
 import sys
 import time
+import wave
+from io import BytesIO
 from pathlib import Path
 
 import httpx
@@ -77,7 +79,8 @@ def test_festival_on_desktop_tv_and_phone(running_server):
         expect(tv.get_by_text("공개된 종목이 없습니다")).to_be_visible()
         expect(tv.locator("#live")).to_have_attribute("data-state", "online", timeout=12000)
         assert len(ws_attempts) >= 2
-        assert tv.request.get(base + "/api/qr").headers["content-type"] == "image/png"
+        expect(tv.get_by_role("heading", name="내 폰에서 순위 보기")).to_have_count(0)
+        expect(tv.locator("#qr-image")).to_have_count(0)
         assert tv.request.get(base + "/static/PretendardVariable.woff2").ok
         assert tv.request.get(base + "/static/booth-hero.webp").ok
 
@@ -104,6 +107,31 @@ def test_festival_on_desktop_tv_and_phone(running_server):
         expect(tv.get_by_role("button", name="기록 도전")).to_have_count(0)
         left, right = challenge.bounding_box(), jump.bounding_box()
         assert left["x"] < right["x"] and left["y"] == right["y"]
+
+        admin.get_by_role("link", name="디자인", exact=True).click()
+        tone = BytesIO()
+        with wave.open(tone, "wb") as audio:
+            audio.setparams((1, 2, 8000, 16000, "NONE", "not compressed"))
+            audio.writeframes(b"\x00\x00" * 16000)
+        admin.get_by_label("음악 파일 (10MB 이하)").set_input_files({
+            "name": "silent-test.wav", "mimeType": "audio/wav", "buffer": tone.getvalue(),
+        })
+        admin.get_by_role("button", name="음악 업로드").click()
+        expect(admin.get_by_text("배경 음악을 저장했습니다.")).to_be_visible()
+        sound_range = tv.request.get(base + "/api/music", headers={"Range": "bytes=0-43"})
+        assert sound_range.status == 206 and len(sound_range.body()) == 44
+        expect(tv.get_by_role("button", name="반복 켜짐")).to_be_visible()
+        tv.get_by_role("button", name="음악 재생").click()
+        expect(tv.get_by_role("button", name="음악 일시정지")).to_be_visible()
+        tv.get_by_role("button", name="반복 켜짐").click()
+        expect(tv.get_by_role("button", name="반복 꺼짐")).to_have_attribute("aria-pressed", "false")
+        tv.get_by_role("button", name="음악 일시정지").click()
+        expect(tv.get_by_role("button", name="음악 재생")).to_be_visible()
+        admin.get_by_label("배경 음악 기본 반복").uncheck()
+        admin.get_by_role("button", name="디자인 저장").click()
+        expect(admin.get_by_text("저장했습니다.")).to_be_visible()
+        tv.reload()
+        expect(tv.get_by_role("button", name="반복 꺼짐")).to_be_visible()
 
         admin.get_by_role("link", name="설정", exact=True).click()
         admin.get_by_role("button", name="운영자 계정 추가").click()
@@ -149,6 +177,8 @@ def test_festival_on_desktop_tv_and_phone(running_server):
         public_phone = phone_context.new_page()
         public_phone.on("pageerror", lambda error: errors.append(str(error)))
         public_phone.goto(base + "/leaderboard")
+        expect(public_phone.get_by_role("heading", name="내 폰에서 순위 보기")).to_have_count(0)
+        expect(public_phone.locator("#qr-image")).to_have_count(0)
         mobile_challenge = public_phone.locator(".event-board").filter(
             has=public_phone.get_by_role("heading", name="기록 도전"))
         mobile_jump = public_phone.locator(".event-board").filter(

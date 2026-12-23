@@ -6,7 +6,7 @@ const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const cards = new Map();
 let board, audio, soundEnabled = false;
 let fetching = false, pending, motions = new Map(), motionTimer;
-let artKey;
+let artKey, defaultMusicLoop;
 
 function renderDesign() {
   const d = board.design;
@@ -32,7 +32,10 @@ function renderDesign() {
   }
   const count = $("#player-count");
   if (count) count.textContent = formatNumber(board.participants);
-  if (display) $("#sound").hidden = !d.sound;
+  if (display) {
+    $("#sound").hidden = !d.sound;
+    updateMusic();
+  }
 }
 
 function renderPodium(event) {
@@ -209,7 +212,6 @@ async function refresh(online) {
         const previous = board;
         board = await api("board");
         const changes = previous?.revision !== board.revision ? registerChanges(previous) : [];
-        refreshQR();
         $("#operation-info").hidden = false;
         render();
         liveState(connected === null ? "connecting" : connected ? "online" : "offline");
@@ -224,6 +226,7 @@ async function refresh(online) {
         grid.hidden = true;
         $("#rank-search").disabled = true;
         $("#operation-info").hidden = true;
+        if (display) $("#background-music").pause();
         const message = $("#board-message");
         message.hidden = false;
         updateMarkup(message, empty("현장 서버에 연결할 수 없습니다", error.message) +
@@ -235,15 +238,46 @@ async function refresh(online) {
   }
 }
 
-function refreshQR() {
-  const image = $("#qr-image");
-  const version = String(board.qr_version);
-  if (image.dataset.version === version) return;
-  image.dataset.version = version;
-  image.src = "/api/qr?v=" + encodeURIComponent(version);
+function syncMusicButtons() {
+  const player = $("#background-music");
+  $("#music-play").textContent = player.paused ? "음악 재생" : "음악 일시정지";
+  const repeat = $("#music-repeat");
+  repeat.setAttribute("aria-pressed", String(player.loop));
+  repeat.textContent = player.loop ? "반복 켜짐" : "반복 꺼짐";
+}
+
+function updateMusic() {
+  const player = $("#background-music");
+  const enabled = board.design.music_enabled && Boolean(board.music_version);
+  $("#music-panel").hidden = !enabled;
+  if (!enabled) player.pause();
+  if (enabled && player.dataset.version !== board.music_version) {
+    player.dataset.version = board.music_version;
+    player.src = "/api/music?v=" + encodeURIComponent(board.music_version);
+  }
+  if (defaultMusicLoop !== board.design.music_loop) {
+    defaultMusicLoop = board.design.music_loop;
+    player.loop = defaultMusicLoop;
+  }
+  syncMusicButtons();
 }
 
 function startDisplay() {
+  const player = $("#background-music");
+  player.volume = .28;
+  ["play", "pause", "ended"].forEach(event => player.addEventListener(event, syncMusicButtons));
+  $("#music-repeat").addEventListener("click", () => {
+    player.loop = !player.loop;
+    syncMusicButtons();
+  });
+  $("#music-play").addEventListener("click", async () => {
+    if (!player.paused) {
+      player.pause();
+      return;
+    }
+    try { await player.play(); }
+    catch { toast("배경 음악을 재생할 수 없습니다. 관리자 화면에서 음악 파일을 확인하세요.", true); }
+  });
   $("#fullscreen").addEventListener("click", async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();

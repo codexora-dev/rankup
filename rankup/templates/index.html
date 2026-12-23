@@ -67,18 +67,18 @@
         <div id="board-message" class="rank-list" role="status"><div class="empty">랭킹을 불러오는 중입니다.</div></div>
       </div>
       {% if not preview %}
-      <aside class="board-side" id="operation-info" aria-label="부스 접속 정보">
+      <aside class="board-side" id="operation-info" aria-label="전광판 운영 정보">
         <section class="side-card">
           <span class="side-icon" data-icon="activity"></span>
           <div><h2>현재 참가자</h2><strong id="player-count">—</strong><span class="muted"> 명</span></div>
         </section>
-        <section class="qr-card">
-          <span class="side-icon" data-icon="qr"></span>
-          <h2>내 폰에서 순위 보기</h2>
-          <p>같은 Wi-Fi에 연결한 뒤<br>QR 코드를 스캔하세요.</p>
-          <img id="qr-image" src="/api/qr" alt="랭킹 페이지 접속용 QR 코드" width="164" height="164">
-        </section>
         {% if mode == 'display' %}
+        <section class="side-card music-panel" id="music-panel" aria-labelledby="music-title" hidden>
+          <h2 id="music-title">배경 음악</h2>
+          <audio id="background-music" preload="none"></audio>
+          <button class="button primary" id="music-play" type="button">음악 재생</button>
+          <button class="button subtle" id="music-repeat" type="button" aria-pressed="true">반복 켜짐</button>
+        </section>
         <button id="sound" class="button subtle" hidden>효과음 켜기</button>
         {% endif %}
       </aside>

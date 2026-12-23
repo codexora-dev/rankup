@@ -101,7 +101,7 @@ img{display:block;max-width:100%}
 .place-name small{color:var(--muted)}
 .place-score{font-size:clamp(17px,1.8vw,26px);letter-spacing:-.035em;line-height:1.15;color:var(--medal);font-weight:850;font-variant-numeric:tabular-nums;margin-top:4px}
 .place-score small{font-size:10px;font-weight:640}
-.rank-list,.panel,.side-card,.qr-card{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
+.rank-list,.panel,.side-card{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
 .rank-list{overflow:auto;margin-top:14px}
 table{border-collapse:collapse;width:100%;text-align:left;line-height:1.25;font-size:14px}
 th,td{padding:13px 12px;vertical-align:middle}
@@ -122,13 +122,11 @@ td strong{font-weight:780}
 .board-side{display:grid;gap:14px}
 .side-card{padding:17px;display:flex;align-items:center;gap:13px}
 .side-icon,.empty-icon,.work-emblem{display:inline-grid;place-items:center;width:42px;height:42px;border-radius:10px;background:var(--raised);color:var(--accent);flex:none}
-.side-card h2,.qr-card h2{font-size:15px;font-weight:780;letter-spacing:-.02em}
+.side-card h2{font-size:15px;font-weight:780;letter-spacing:-.02em}
 .side-card strong{font-size:25px;font-weight:850;line-height:1.25;font-variant-numeric:tabular-nums}
-.qr-card{text-align:center;padding:22px 14px}
-.qr-card h2{margin-top:11px}
-.qr-card p{color:var(--muted);font-size:13px;line-height:1.45;margin-top:4px}
-.qr-card img{width:min(164px,100%);height:auto;min-height:80px;aspect-ratio:1;margin:15px auto 10px;background:white;border:5px solid white;border-radius:9px}
-.qr-card a{overflow-wrap:anywhere;font-size:12px;font-weight:730}
+.music-panel{display:grid;gap:8px}
+.music-panel .button{justify-self:stretch}
+.music-panel audio{display:none}
 .empty{min-height:184px;display:grid;justify-items:center;align-content:center;gap:9px;text-align:center;padding:23px 14px;color:var(--muted)}
 .empty strong{font-size:17px;color:var(--text);letter-spacing:-.02em}
 .empty p{font-size:14px;max-width:370px}
@@ -258,10 +256,6 @@ html:fullscreen body[data-mode=display] #main{padding-top:14px}
   .board-side{grid-template-columns:1fr 1fr;gap:8px;align-items:start}
   .side-card{padding:11px;gap:7px}
   .side-card .side-icon{width:31px;height:31px}
-  .qr-card{padding:13px 7px}
-  .qr-card .side-icon{display:none}
-  .qr-card h2{margin-top:0}
-  .qr-card img{width:min(118px,100%);margin-top:10px}
   .panel{padding:14px}
   #operator-history thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   #operator-history table,#operator-history tbody{display:block}

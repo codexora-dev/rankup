@@ -11,7 +11,7 @@ from zlib import crc32
 import qrcode
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from filelock import Timeout
 from PIL import Image, ImageOps
@@ -20,8 +20,9 @@ from starlette.concurrency import run_in_threadpool
 from starlette.templating import Jinja2Templates
 
 from .auth import Auth, COOKIE, hash_password, is_local, require_score_access, score_access, verify_origin
-from .models import (Credentials, Design, EventInput, Login, ParticipantInput,
+from .models import (Credentials, Design, EventInput, Login, MUSIC_LIMIT, ParticipantInput,
                      RecordEdit, RecordInput, ResetInput, Settings, State, User, UserEdit, new_id, now)
+from .music import check_music, music_response
 from .network import local_urls, public_url
 from .operations import (add_participant, check_participant, find, new_record, note,
                          save_event, update_record)
@@ -31,6 +32,7 @@ from .storage import StorageError, Store
 log = logging.getLogger("rankup")
 ASSETS = Path(__file__).resolve().parent
 MAX_IMAGE = 5 * 1024 * 1024
+DEFAULT_MUSIC = ASSETS / "static" / "festival-bgm.wav"
 VENUE_SCORER = "rankup-venue-score"
 
 
@@ -162,10 +164,10 @@ def create_app(directory, port=8000, shutdown=None):
                                                                        "venue_access": score_access(request)})
 
     @app.get("/api/board")
-    def board(request: Request):
+    def board():
         state = store.snapshot()
         result = public_board(state)
-        result["qr_version"] = crc32(public_url(request, state.settings.public_url).encode("utf-8"))
+        result["music_version"] = state.music.id if state.music else "default" if DEFAULT_MUSIC.is_file() else None
         result["image_versions"] = {key: crc32(value.encode("ascii")) for key, value in state.images.items()}
         return result
 
@@ -175,6 +177,17 @@ def create_app(directory, port=8000, shutdown=None):
         result = BytesIO()
         qrcode.make(url, box_size=6, border=4).save(result, "PNG")
         return Response(result.getvalue(), media_type="image/png")
+
+    @app.get("/api/music")
+    def background_music(request: Request):
+        state = store.snapshot()
+        if not state.design.music_enabled:
+            raise HTTPException(404)
+        if state.music:
+            return music_response(state.music, request.headers.get("range"))
+        if DEFAULT_MUSIC.is_file():
+            return FileResponse(DEFAULT_MUSIC, media_type="audio/wav")
+        raise HTTPException(404)
 
     @app.get("/api/art/{kind}")
     def art(kind: str):
@@ -280,6 +293,8 @@ def create_app(directory, port=8000, shutdown=None):
         if user.role == "admin":
             data.update(
                 design=state.design, images=list(state.images), settings=state.settings,
+                music_name=state.music.name if state.music else None,
+                default_music=DEFAULT_MUSIC.is_file(),
                 audit=list(reversed(state.audit[-100:])), backups=store.list_backups(),
                 users=[u.model_dump(exclude={"password_hash"}) for u in state.users if u.id != VENUE_SCORER],
                 health={"started": started, "last_backup": store.last_backup, "next_backup": store.next_backup,
@@ -445,6 +460,26 @@ def create_app(directory, port=8000, shutdown=None):
             note(state, user, "design.image", kind)
             return {"ok": True}
         return await run_in_threadpool(lambda: mutate(request, update, admin=True, backup="before-image"))
+
+    @app.put("/api/music", dependencies=[writes])
+    @app.delete("/api/music", dependencies=[writes])
+    async def change_music(request: Request, name: str = ""):
+        await run_in_threadpool(lambda: auth.guard(request, store.snapshot(), admin=True, write=True))
+        track = None
+        if request.method == "PUT":
+            body = bytearray()
+            async for chunk in request.stream():
+                if len(body) + len(chunk) > MUSIC_LIMIT:
+                    raise HTTPException(413, "10MB 이하의 음악 파일을 선택하세요.")
+                body.extend(chunk)
+            track = await run_in_threadpool(check_music, body, name)
+
+        def update(state, user):
+            state.music = track
+            note(state, user, "design.music", track.name if track else "")
+            return {"ok": True}
+
+        return await run_in_threadpool(lambda: mutate(request, update, admin=True, backup="before-music"))
 
     @app.post("/api/accounts", dependencies=[writes])
     def account_add(request: Request, data: Credentials):

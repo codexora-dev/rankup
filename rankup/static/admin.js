@@ -12,7 +12,7 @@ const auditNames = {
   "participant.add":"참가자 등록", "participant.edit":"참가자 수정", "participant.delete":"참가자 삭제",
   "participant.restore":"참가자 복구", "event.add":"종목 추가", "event.edit":"종목 수정", "event.delete":"종목 삭제",
   "account.setup":"관리자 설정", "account.add":"운영자 계정 추가", "account.edit":"계정 수정",
-  "design.update":"디자인 변경", "design.image":"이미지 변경", "settings.update":"설정 변경",
+  "design.update":"디자인 변경", "design.image":"이미지 변경", "design.music":"배경 음악 변경", "settings.update":"설정 변경",
   "backup.create":"수동 백업", "backup.restore":"백업 복원", "server.stop":"서버 종료"
 };
 

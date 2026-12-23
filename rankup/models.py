@@ -31,6 +31,7 @@ Icon = Literal["trophy", "target", "timer", "basketball", "medal", "zap", "flag"
 Sport = Literal["custom", "baseball", "basketball", "standing_jump"]
 HitValue = Annotated[int, Field(ge=0, le=10000)]
 Role = Literal["admin", "operator"]
+MUSIC_LIMIT = 10 * 1024 * 1024
 
 
 class Design(Model):
@@ -41,6 +42,8 @@ class Design(Model):
     theme: Literal["arena", "midnight", "contrast"] = "arena"
     animation: bool = True
     sound: bool = False
+    music_enabled: bool = True
+    music_loop: bool = True
     artwork: bool = True
 
 
@@ -187,6 +190,20 @@ class Audit(Model):
     after: dict | None = None
 
 
+class MusicTrack(Model):
+    id: str = Field(default_factory=new_id)
+    name: Annotated[str, StringConstraints(min_length=1, max_length=80)]
+    media_type: Literal["audio/mpeg", "audio/wav"]
+    encoded: Annotated[str, StringConstraints(min_length=4, max_length=((MUSIC_LIMIT + 2) // 3) * 4)]
+
+    @field_validator("encoded")
+    @classmethod
+    def check_encoding(cls, encoded):
+        if len(base64.b64decode(encoded, validate=True)) > MUSIC_LIMIT:
+            raise ValueError("음악 파일 크기 초과")
+        return encoded
+
+
 class State(Model):
     schema_version: Literal[1] = 1
     revision: Annotated[int, Field(ge=0)] = 0
@@ -198,6 +215,7 @@ class State(Model):
     users: list[User] = Field(default_factory=list)
     audit: list[Audit] = Field(default_factory=list)
     images: dict[Literal["logo", "background"], str] = Field(default_factory=dict)
+    music: MusicTrack | None = None
 
     @field_validator("images")
     @classmethod

@@ -12,7 +12,8 @@ export function designPage() {
       ${field("메인 색상","accent",d.accent,'type="color"')}
       ${select("전광판 테마","theme",[["arena","아레나"],["midnight","미드나이트"],["contrast","고대비"]],d.theme)}
       </div><div class="toggle-row">${check("기본 마스코트 배경","artwork",d.artwork)}
-      ${check("애니메이션","animation",d.animation)}${check("효과음 사용 허용","sound",d.sound)}</div>
+      ${check("애니메이션","animation",d.animation)}${check("효과음 사용 허용","sound",d.sound)}
+      ${check("배경 음악 사용","music_enabled",d.music_enabled)}${check("배경 음악 기본 반복","music_loop",d.music_loop)}</div>
       ${errorBox}<div class="form-actions">${submit("디자인 저장")}</div>
     </form><section class="panel stack"><h2>이미지</h2><p class="muted">PNG, JPG, WebP · 파일당 최대 5MB</p>
       ${[["logo","로고"],["background","배경 이미지"]].map(([key,label]) => `<form data-upload="${key}" class="upload-row">
@@ -20,6 +21,14 @@ export function designPage() {
         ${field(label,"file","",'type="file" accept="image/png,image/jpeg,image/webp" required')}
         <div class="inline-actions">${submit("업로드")}${ctx.data.images.includes(key) ? button("image-remove","제거",key,"danger") : ""}</div>
         ${errorBox}</form>`).join("")}
+    </section>
+    <section class="panel stack"><h2>전광판 배경 음악</h2>
+      <p class="muted break">${e(ctx.data.music_name || (ctx.data.default_music ? "기본 음악 · 뭉탱이 월드" : "MP3 또는 WAV 파일을 올려 주세요."))}</p>
+      <form class="upload-row" id="music-form">
+        ${field("음악 파일 (10MB 이하)","file","",'type="file" accept=".mp3,.wav,audio/mpeg,audio/wav" required')}
+        <div class="inline-actions">${submit("음악 업로드")}${ctx.data.music_name ? button("music-remove","음악 제거","","danger") : ""}</div>
+        ${errorBox}
+      </form>
     </section>`;
 }
 
@@ -64,7 +73,7 @@ function editAccount(item) {
 }
 
 export function bindConfig() {
-  for (const [id,path,keys] of [["design-form","design",["artwork","animation","sound"]],
+  for (const [id,path,keys] of [["design-form","design",["artwork","animation","sound","music_enabled","music_loop"]],
     ["settings-form","settings",["overall"]]]) {
     const form = $("#" + id);
     if (!form) continue;
@@ -75,6 +84,12 @@ export function bindConfig() {
       await reload(true);
     });
   }
+  const musicForm = $("#music-form");
+  if (musicForm) onSubmit(musicForm, async form => {
+    const file = form.elements.file.files[0];
+    await save("music?name=" + encodeURIComponent(file.name), "PUT", file, "배경 음악을 저장했습니다.");
+    await reload(true);
+  });
   $$("[data-upload]").forEach(form => onSubmit(form, async form => {
     await save("art/" + form.dataset.upload,"PUT",form.elements.file.files[0],"이미지를 저장했습니다.");
     await reload(true);
@@ -85,6 +100,7 @@ export function bindActions() {
   Object.assign(actions,{
     "account-add": () => editAccount(),
     "account-edit": id => editAccount(ctx.data.users.find(item => item.id === id)),
+    "music-remove": () => confirmAction("배경 음악 제거","업로드한 음악을 전광판에서 제거합니다.","music","DELETE","제거"),
     "image-remove": id => confirmAction("이미지 제거","업로드된 이미지를 전광판에서 제거합니다.","art/" + id,"DELETE","제거"),
     backup: async (_,control) => {
       control.disabled = true;
