@@ -50,6 +50,7 @@ class QuickTunnel:
                     address = addresses.get(timeout=1)
                 except Empty:
                     continue
+                print(f"Cloudflare 링크 발급 (접속 확인 중)  {address}/leaderboard", flush=True)
                 notice_at = monotonic() + self.delay_notice
             if notice_at is not None and monotonic() >= notice_at:
                 print("Cloudflare 주소가 DNS에 등록되기를 기다리는 중입니다. 현장 서버는 계속 이용할 수 있습니다.", flush=True)
@@ -80,7 +81,7 @@ class QuickTunnel:
                 Thread(target=self.read_address, args=(process.stdout, addresses), daemon=True).start()
                 address = self.wait_for_address(process, addresses)
                 if address and not self.stopping.is_set():
-                    print(f"Cloudflare 외부 랭킹  {address}/leaderboard", flush=True)
+                    print(f"Cloudflare 접속 준비 완료  {address}/leaderboard", flush=True)
                     while not self.stopping.wait(1) and process.poll() is None:
                         pass
             finally:
@@ -116,4 +117,3 @@ class TunnelScope:
                 client = "tunnel"
             scope["client"] = (client, 0)
         await self.app(scope, receive, send)
-        

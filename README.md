@@ -22,7 +22,7 @@ GitHub Pages에는 보기 전용 예시가 표시됩니다. 현장에서는 서�
 | 운영자 | `/operator` | 참가자만 등록, 등록과 함께 점수 저장, 본인 기록 수정, 직전 입력 취소 |
 | 관리 | `/admin` | 종목·참가자·기록·디자인·백업·계정 및 서버 상태 |
 
-실행 파일과 같은 폴더에 `cloudflared-windows-amd64.exe`가 있으면 RankUp 시작 시 Cloudflare Quick Tunnel이 자동으로 시작됩니다. 서버 창에 **Cloudflare 외부 랭킹**이 표시되면 확인을 마친 주소를 공유하세요. DNS에 주소가 올라올 때까지 연결을 유지합니다. 연결 프로그램이 종료되거나 시작 중 주소를 받지 못하면 한 번 다시 시작합니다. 외부 연결을 확인하는 동안에도 현장 Wi-Fi에서는 바로 사용할 수 있습니다. Quick Tunnel 주소는 임시이며 Cloudflare는 가동 시간을 보장하지 않습니다. [Cloudflare Quick Tunnels 안내](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+실행 파일과 같은 폴더에 `cloudflared-windows-amd64.exe`가 있으면 RankUp 시작 시 Cloudflare Quick Tunnel이 자동으로 시작됩니다. 서버 창에는 주소를 받는 즉시 **Cloudflare 링크 발급 (접속 확인 중)**과 랭킹 링크가 표시됩니다. **Cloudflare 접속 준비 완료**가 표시되면 같은 링크를 공유하세요. DNS에 주소가 올라올 때까지 연결을 유지합니다. 연결 프로그램이 종료되거나 시작 중 주소를 받지 못하면 한 번 다시 시작합니다. 외부 연결을 확인하는 동안에도 현장 Wi-Fi에서는 바로 사용할 수 있습니다. Quick Tunnel 주소는 임시이며 Cloudflare는 가동 시간을 보장하지 않습니다. [Cloudflare Quick Tunnels 안내](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 
 현장 Wi-Fi에서만 운영하려면 PowerShell에서 `.\RankUp.exe --no-tunnel`을 사용하세요. 도우미 실행 파일이 없으면 RankUp은 현장 LAN에서 계속 실행됩니다.
 

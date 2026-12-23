@@ -13,7 +13,7 @@ from fastapi import FastAPI, Request
 from rankup.auth import is_local, score_access, verify_origin
 from rankup.tunnel import QuickTunnel, TunnelScope
 
-def test_tunnel_keeps_assigned_address_during_dns_delay(monkeypatch):
+def test_tunnel_keeps_assigned_address_during_dns_delay(monkeypatch, capsys):
     from contextlib import nullcontext
 
     tunnel = QuickTunnel("cloudflared", 8000)
@@ -24,6 +24,8 @@ def test_tunnel_keeps_assigned_address_during_dns_delay(monkeypatch):
     requests = []
 
     def probe(url, timeout):
+        if not requests:
+            assert f"Cloudflare 링크 발급 (접속 확인 중)  {address}/leaderboard" in capsys.readouterr().out
         requests.append(url)
         if len(requests) < 3:
             raise OSError("DNS record pending")
@@ -75,4 +77,3 @@ def test_tunnel_listener():
         server.should_exit = True
         thread.join(5)
         assert not thread.is_alive()
-        
