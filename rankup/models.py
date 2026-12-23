@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Literal
+from unicodedata import normalize
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
@@ -107,6 +108,11 @@ class Event(EventInput):
     id: str = Field(default_factory=new_id)
     deleted: bool = False
 
+    @property
+    def archived(self):
+        name = "".join(normalize("NFKC", self.name).split())
+        return self.sport in {"baseball", "basketball"} or any(word in name for word in ("야구", "농구"))
+
 
 class ParticipantInput(Model):
     name: Name = Field(max_length=40)
@@ -124,6 +130,11 @@ class RecordInput(Model):
     participant: ParticipantInput | None = None
     score: Score
     request_id: UUID
+
+
+class ResetInput(Model):
+    confirm: Literal["초기화"]
+    revision: Annotated[int, Field(ge=0)]
 
 
 class RecordEdit(Model):

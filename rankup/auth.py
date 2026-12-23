@@ -4,6 +4,7 @@ import hmac
 import secrets
 import threading
 import time
+from ipaddress import ip_address, ip_network
 from dataclasses import dataclass
 
 from fastapi import HTTPException, Request
@@ -105,6 +106,32 @@ class Auth:
 
 def is_local(request: Request):
     return request.client is not None and request.client.host in {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
+
+
+LAN_RANGES = tuple(ip_network(network) for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"))
+
+
+def local_address(host):
+    if not host:
+        return False
+    try:
+        address = ip_address(host)
+    except ValueError:
+        return False
+    address = getattr(address, "ipv4_mapped", None) or address
+    return address.is_loopback or any(address in network for network in LAN_RANGES)
+
+
+def score_access(request: Request):
+    if request.scope.get("rankup.tunnel") or not request.client or not local_address(request.client.host):
+        return False
+    host = request.url.hostname
+    return host == "localhost" or local_address(host)
+
+
+def require_score_access(request: Request):
+    if not score_access(request):
+        raise HTTPException(403, "현장 Wi-Fi에서 점수 입력 페이지를 열어 주세요.")
 
 
 def verify_origin(request: Request):

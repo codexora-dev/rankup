@@ -54,7 +54,7 @@ def standings(state, event):
 
 def public_board(state):
     events = sorted(
-        (e for e in state.events if not e.deleted and e.public), key=lambda e: (e.order, e.name),
+        (e for e in state.events if not e.deleted and e.public and not e.archived), key=lambda e: (e.order, e.name),
     )
     boards = []
     totals = defaultdict(int)

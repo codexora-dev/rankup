@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#0a0e1b">
+  <meta name="theme-color" content="#eef3fb">
   <title>뭉탱이 월드 · RankUp 미리보기</title>
   <link rel="icon" href="./static/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./static/app.css">
@@ -46,12 +46,8 @@
           <span class="side-icon" data-icon="activity"></span>
           <h2>현장 서버 접속</h2>
           <p>이 화면의 기록은 디자인을 보여주는 예시입니다. 실시간 순위는 축제 서버가 켜져 있을 때 열립니다. 현장에서는 서버와 같은 Wi-Fi에 연결하세요.</p>
-          <form id="connect-form" class="stack compact">
-            <label class="field"><span>현장 서버 주소</span><input name="server" type="text" placeholder="192.168.0.10:8000" required maxlength="300" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
-            <button class="button primary" type="submit">실시간 랭킹 열기 ↗</button>
-            <p id="connect-error" class="form-error" role="alert" hidden></p>
-          </form>
-          <p class="muted">주소는 부스 전광판의 QR이나 운영진 안내에서 확인하세요.</p>
+          <a class="button primary" id="live-link" target="_blank" rel="noopener noreferrer" hidden>실시간 랭킹 열기 ↗</a>
+          <p id="venue-hint" class="muted">부스 QR을 스캔하거나 운영진이 공유한 현장 링크를 열어 주세요.</p>
         </section>
       </aside>
     </div>

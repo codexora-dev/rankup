@@ -2,13 +2,13 @@ import {$, $$, dateTime, empty, escape as e, icon} from "./common.js";
 import {actions, body, button, check, confirmAction, contains, ctx, dialog, errorBox,
   field, index, notice, onSubmit, player, records, reload, save, search, select, statuses, submit, table, title} from "./work.js";
 import {designPage, settingsPage, backupsPage, bindConfig, bindActions} from "./config.js";
-import {hitNames, sportFor, sportPresets, standardHits} from "./sports.js";
+import {sportFor, sportPresets} from "./sports.js";
 
 const nav = [["home","grid","운영 현황"],["events","trophy","종목"],["participants","users","참가자"],
   ["records","list","기록"],["design","palette","디자인"],["backups","backup","백업"],["settings","settings","설정"]];
 
 const auditNames = {
-  "record.add":"점수 등록", "record.edit":"점수 수정", "record.delete":"점수 삭제", "record.undo":"입력 취소",
+  "results.reset":"참가자·점수 초기화", "record.add":"점수 등록", "record.edit":"점수 수정", "record.delete":"점수 삭제", "record.undo":"입력 취소",
   "participant.add":"참가자 등록", "participant.edit":"참가자 수정", "participant.delete":"참가자 삭제",
   "participant.restore":"참가자 복구", "event.add":"종목 추가", "event.edit":"종목 수정", "event.delete":"종목 삭제",
   "account.setup":"관리자 설정", "account.add":"운영자 계정 추가", "account.edit":"계정 수정",
@@ -26,10 +26,10 @@ function audit(items) {
 
 function dashboard() {
   const d = ctx.data;
-  const active = d.events.filter(item => !item.deleted && item.status === "active");
+  const active = d.events.filter(item => !item.deleted && !item.archived && item.status === "active");
   const health = d.health;
   const minutes = Math.max(0, Math.floor((Date.now() - new Date(health.started).getTime()) / 60000));
-  return title("운영 현황", '<a class="button primary" href="/operator">점수 입력 ' + icon("arrow") + '</a>', d.design.booth + " · " + d.design.date) +
+  return title("운영 현황", '<a class="button primary" href="/score">현장 점수 입력 ' + icon("arrow") + '</a><a class="button subtle" href="/operator">운영자 도구</a>', d.design.booth + " · " + d.design.date) +
     notice(health.backup_error) + notice(health.storage_error) + `<div class="metrics">${[
       ["참가자",d.participants.filter(p => !p.deleted).length,"users"],["종목",d.events.filter(p => !p.deleted).length,"trophy"],
       ["기록",d.records.filter(p => !p.deleted).length,"list"],["진행 중 종목",active.length,"activity"]
@@ -51,19 +51,22 @@ function dashboard() {
 
 function eventsPage() {
   const events = ctx.data.events.filter(item => !item.deleted).sort((a,b) => a.order - b.order || a.name.localeCompare(b.name,"ko"));
+  const archived = events.filter(item => item.archived);
   const aggregation = {best:"최고",latest:"최신",sum:"누적",mean:"평균"};
   return title("종목 관리", button("event-add","종목 추가","","primary"), "채점 방식, 도전 횟수, 공개 여부를 관리합니다.") +
     `<section class="panel sport-presets"><div class="panel-head"><h2>스포츠 빠른 등록</h2></div>
       <div class="preset-grid">${Object.entries(sportPresets).map(([profile, preset]) =>
         `<button type="button" class="preset-button" data-action="event-preset" data-id="${profile}" style="--event-color:${preset.color}">
-          ${icon(preset.icon)}<strong>${preset.name}</strong><span>${profile === "baseball" ? "타격별 배점" : profile === "basketball" ? "슛 성공 횟수" : "거리 측정 · cm"}</span>
+          ${icon(preset.icon)}<strong>${preset.name}</strong><span>거리 측정 · cm</span>
         </button>`).join("")}</div></section>` +
-    `<section class="panel">${table(["종목","채점","공개","진행 상태","관리"],events.map(item => [
+    `<section class="panel">${table(["종목","채점","공개","진행 상태","관리"],events.filter(item => !item.archived).map(item => [
       `<span class="event-name" style="--event-color:${e(item.color)}">${icon(item.icon)}<strong>${e(item.name)}</strong></span>`,
       aggregation[item.aggregation] + " · " + (item.direction === "high" ? "높은 점수 우선" : "낮은 점수 우선"),
       item.public ? "공개" : "비공개", `<span class="event-status ${e(item.status)}">${statuses[item.status]}</span>`,
       `<div class="inline-actions">${button("event-edit","수정",item.id)}${button("event-delete","삭제",item.id,"danger")}</div>`
-    ]))}</section>`;
+    ]))}</section>` +
+    (archived.length ? `<details class="panel"><summary>보관 종목 ${archived.length}개</summary>
+      ${table(["종목", "관리"], archived.map(item => [e(item.name), button("event-edit", "수정", item.id)]))}</details>` : "");
 }
 
 function eventEditor(item, profile = "custom") {
@@ -71,12 +74,11 @@ function eventEditor(item, profile = "custom") {
     order:0, direction:"high", aggregation:"best", ties:"shared", status:"active", public:true, points:[],
     ...sportPresets[profile]};
   const selectedSport = item ? sportFor(item) : profile;
-  const hits = d.hit_values || standardHits;
-  const editor = dialog(item ? "종목 수정" : "종목 추가", `<div class="form-grid">
+  dialog(item ? "종목 수정" : "종목 추가", `<div class="form-grid">
     ${field("종목 이름","name",d.name,'required maxlength="60"')}
     ${field("점수 단위","unit",d.unit,'maxlength="16"')}
     ${select("입력 방식","sport",[["custom","일반 점수"],...Object.entries(sportPresets).map(([key,preset]) => [key,preset.name])], selectedSport)}
-    ${select("아이콘","icon",[["trophy","트로피"],["target","과녁"],["timer","타이머"],["basketball","농구공"],["baseball","야구공"],["jump","멀리뛰기"],["medal","메달"],["zap","번개"],["flag","깃발"],["activity","활동"]], d.icon)}
+    ${select("아이콘","icon",[["trophy","트로피"],["target","과녁"],["timer","타이머"],["jump","멀리뛰기"],["medal","메달"],["zap","번개"],["flag","깃발"],["activity","활동"]], d.icon)}
     ${field("종목 색상","color",d.color,'type="color"')}
     ${field("최솟값","minimum",d.minimum,'required inputmode="decimal"')}
     ${field("최댓값","maximum",d.maximum,'required inputmode="decimal"')}
@@ -87,30 +89,17 @@ function eventEditor(item, profile = "custom") {
     ${select("공동 순위","ties",[["shared","공동 순위"],["first","먼저 기록한 참가자 우선"]],d.ties)}
     ${select("진행 상태","status",Object.entries(statuses),d.status)}
     ${check("소수점 허용","decimals",d.decimals)}${check("관람객에게 공개","public",d.public)}
-    </div><fieldset id="hit-values" class="hit-settings form-grid" hidden>
-      <legend>야구 타격별 배점</legend>
-      ${hitNames.map((name, i) => field(name, "hit_" + i, hits[i], 'type="number" required min="0" max="10000"')).join("")}
-    </fieldset>
-    <label class="field"><span>설명</span><textarea name="description" maxlength="500" rows="2">${e(d.description)}</textarea></label>
+    </div><label class="field"><span>설명</span><textarea name="description" maxlength="500" rows="2">${e(d.description)}</textarea></label>
     ${field("종합 랭킹 순위별 배점 (1위부터 쉼표로 구분)","points",d.points.join(", "),'placeholder="10, 7, 5, 3"')}`,
   async form => {
     const payload = body(form);
-    payload.hit_values = payload.sport === "baseball" ? hitNames.map((_, i) => Number(payload["hit_" + i])) : hits;
-    hitNames.forEach((_, i) => { delete payload["hit_" + i]; });
+    if (d.hit_values) payload.hit_values = d.hit_values;
     for (const key of ["public","decimals"]) payload[key] = form.elements[key].checked;
     if (payload.points.trim() && !/^\s*\d+\s*(,\s*\d+\s*)*$/.test(payload.points)) throw new Error("순위별 배점을 쉼표로 구분한 정수로 입력하세요.");
     payload.points = payload.points.trim() ? payload.points.split(",").map(Number) : [];
     await save(item ? "events/" + item.id : "events", item ? "PUT" : "POST", payload);
     await reload(true);
   });
-  const sportSelect = $("select[name=sport]", editor);
-  const hitFields = $("#hit-values", editor);
-  const updateHitFields = () => {
-    hitFields.hidden = sportSelect.value !== "baseball";
-    hitFields.disabled = hitFields.hidden;
-  };
-  sportSelect.addEventListener("change", updateHitFields);
-  updateHitFields();
 }
 
 function participantsPage() {

@@ -4,6 +4,8 @@ import {applyScoreTool, scoreTools, sportFor} from "./sports.js";
 
 const root = $("#workspace");
 export const ctx = {mode: document.body.dataset.mode, section: document.body.dataset.section || "home"};
+const venue = ctx.mode === "score";
+const scoreMode = venue || ctx.mode === "operator";
 export const statuses = {active: "진행 중", paused: "일시 중지", closed: "종료"};
 export const option = (id, label, current) => `<option value="${e(id)}" ${id === current ? "selected" : ""}>${e(label)}</option>`;
 export const field = (label, name, value = "", attrs = "") => `<label class="field"><span>${e(label)}</span><input name="${name}" value="${e(value)}" ${attrs}></label>`;
@@ -103,6 +105,18 @@ actions["record-delete"] = id => {
   confirmAction("기록 삭제", "점수가 랭킹에서 제외됩니다. 변경 이력에서 확인할 수 있습니다.",
     "records/" + id + "?version=" + record.version, "DELETE", "삭제");
 };
+actions["reset-results"] = async () => {
+  await reload();
+  const revision = ctx.data.revision;
+  const {participants: people, records: saved} = ctx.data.reset_counts;
+  dialog("참가자·점수 초기화",
+    `<p>참가자 ${people}명과 기록 ${saved}건을 초기화합니다. 종목 설정과 계정은 유지되고, 실행 전 전체 데이터를 백업합니다.</p>
+    ${field("확인 문구", "confirm", "", 'required maxlength="3" placeholder="초기화" autocomplete="off"')}`, async form => {
+      if (form.elements.confirm.value.trim() !== "초기화") throw new Error("확인 문구에 초기화를 입력하세요.");
+      await save("reset-results", "POST", {confirm: "초기화", revision}, "참가자와 점수를 초기화했습니다.");
+      await reload();
+    }, "참가자·점수 초기화");
+};
 actions.undo = id => confirmAction("직전 입력 취소", "본인의 가장 최근 점수가 랭킹에서 제외됩니다.", "records/" + id + "/undo", "POST", "입력 취소");
 
 function renderLogin() {
@@ -125,7 +139,8 @@ function renderLogin() {
 
 function renderOperator() {
   root.innerHTML = `<section class="operator-layout">
-    ${title("점수 입력", ctx.session.role === "admin" ? '<a class="button subtle" href="/admin">관리자 화면</a>' : "", ctx.session.username + " · 운영")}
+    ${title("점수 입력", !venue && ctx.session.role === "admin" ? '<a class="button subtle" href="/admin">관리자 화면</a>' : "",
+      venue ? "현장 기록 접수" : ctx.session.username + " · 운영")}
     <form class="panel stack" id="score-form" data-entry="existing">
       ${select("종목", "event_id", [], "")}
       <div class="segmented"><button type="button" data-entry-select="existing" aria-pressed="true">기존 참가자</button>
@@ -134,15 +149,16 @@ function renderOperator() {
         ${select("참가자", "participant_id", [], "")}</div>
       <div id="new-player" class="form-grid" hidden>${field("닉네임", "name", "", 'maxlength="40" autocomplete="off"')}
         ${field("참가 번호 (선택)", "number", "", 'maxlength="20" autocomplete="off"')}
-        <div class="form-actions span-grid"><button type="button" id="register-only" class="button subtle">참가자만 등록</button></div>
+        ${venue ? "" : '<div class="form-actions span-grid"><button type="button" id="register-only" class="button subtle">참가자만 등록</button></div>'}
       </div>
       <p id="score-help" class="muted"></p>
       ${field("점수", "score", "", 'required inputmode="decimal" autocomplete="off" maxlength="18" aria-describedby="score-help"')}
       <div id="score-tools" hidden></div>
       ${errorBox}${submit("기록 저장")}
     </form>
-    <section class="panel"><div class="panel-head"><h2>최근 기록</h2><div id="operator-undo"></div></div>
-      <div id="operator-history"></div></section></section>`;
+    ${venue ? "" : `<section class="panel"><div class="panel-head"><h2>최근 기록</h2><div id="operator-undo"></div></div>
+      <div id="operator-history"></div></section><div class="form-actions">
+      ${button("reset-results", "참가자·점수 초기화", "", "danger")}</div>`}</section>`;
   const form = $("#score-form");
   form.elements.event_id.required = true;
   let pending;
@@ -157,7 +173,7 @@ function renderOperator() {
     scoreHelp();
   }));
   const register = $("#register-only");
-  register.addEventListener("click", async () => {
+  register?.addEventListener("click", async () => {
     if (form.dataset.saving || !form.elements.name.reportValidity()) return;
     form.dataset.saving = "1";
     register.disabled = true;
@@ -197,7 +213,7 @@ function renderOperator() {
     if (!selected) return;
     const feedback = $(".form-error", form);
     feedback.hidden = true;
-    try { applyScoreTool(event.currentTarget, control, selected, form.elements.score); }
+    try { applyScoreTool(event.currentTarget, selected, form.elements.score); }
     catch (error) { feedback.textContent = error.message; feedback.hidden = false; }
   });
   $("#score-tools").addEventListener("keydown", event => {
@@ -214,7 +230,7 @@ function renderOperator() {
         {participant_id: entered.participant_id})};
     const key = JSON.stringify(payload);
     if (pending?.key !== key) pending = {key, id: uuid()};
-    const record = await save("records", "POST", {...payload, request_id: pending.id}, "기록을 저장했습니다.");
+    const record = await save(venue ? "score/records" : "records", "POST", {...payload, request_id: pending.id}, "기록을 저장했습니다.");
     pending = null;
     form.elements.score.value = "";
     if (form.dataset.entry === "new") {
@@ -248,10 +264,10 @@ function scoreHelp() {
   const input = form.elements.score;
   input.inputMode = event?.decimals || Number(event?.minimum) < 0 ? "decimal" : "numeric";
   const sport = sportFor(event);
-  const label = {baseball: "야구 점수", basketball: "성공 횟수", standing_jump: "측정 거리"}[sport] || "점수";
+  const label = sport === "standing_jump" ? "측정 거리" : "점수";
   $("span", input.parentElement).textContent = label;
   const tools = $("#score-tools");
-  const key = event ? JSON.stringify([event.id, sport, event.unit, event.hit_values]) : "";
+  const key = event ? JSON.stringify([event.id, sport, event.unit]) : "";
   if (tools.dataset.key !== key) {
     tools.dataset.key = key;
     tools.innerHTML = scoreTools(event);
@@ -274,7 +290,7 @@ function replaceOptions(el, options) {
 function syncOperator(first = false) {
   const form = $("#score-form");
   if (!form) return;
-  const events = ctx.data.events.filter(item => !item.deleted && item.status === "active").sort((a,b) => a.order - b.order || a.name.localeCompare(b.name,"ko"));
+  const events = ctx.data.events.filter(item => !item.deleted && !item.archived && item.status === "active").sort((a,b) => a.order - b.order || a.name.localeCompare(b.name,"ko"));
   replaceOptions(form.elements.event_id, [["","종목 선택"], ...events.map(item => [item.id, item.name + (item.public ? "" : " (비공개)")])]);
   if (first === true) {
     let remembered;
@@ -285,18 +301,20 @@ function syncOperator(first = false) {
   const people = ctx.data.participants.filter(item => !item.deleted && contains(player(item), $("#player-search").value))
     .sort((a,b) => a.name.localeCompare(b.name,"ko"));
   replaceOptions(form.elements.participant_id, [["",people.length ? "참가자 선택" : "일치하는 참가자 없음"], ...people.map(item => [item.id, player(item)])]);
-  $("#operator-undo").innerHTML = ctx.data.last ? button("undo", "직전 입력 취소", ctx.data.last) : "";
-  $("#operator-history").innerHTML = records(ctx.data.records.filter(item => !item.deleted).slice(0,12));
+  if (!venue) {
+    $("#operator-undo").innerHTML = ctx.data.last ? button("undo", "직전 입력 취소", ctx.data.last) : "";
+    $("#operator-history").innerHTML = records(ctx.data.records.filter(item => !item.deleted).slice(0,12));
+  }
   scoreHelp();
 }
 
 let loadSequence = 0;
 export async function reload(draw = false) {
   const request = ++loadSequence;
-  const data = await api("work");
+  const data = await api(venue ? "score" : "work");
   if (request !== loadSequence) return;
   ctx.data = data;
-  if (ctx.mode === "operator") syncOperator();
+  if (scoreMode) syncOperator();
   else if (draw) renderAdmin(root);
 }
 
@@ -306,6 +324,11 @@ function failure(error) {
 }
 async function initialize() {
   try {
+    if (venue) {
+      ctx.data = await api("score");
+      renderOperator();
+      return;
+    }
     ctx.session = await api("session");
     setAuth(ctx.session);
     $("#logout").hidden = !ctx.session.role;
@@ -316,7 +339,12 @@ async function initialize() {
       ctx.data = await api("work");
       if (ctx.mode === "admin") renderAdmin(root); else renderOperator();
     }
-  } catch (error) { failure(error); }
+  } catch (error) {
+    if (venue && error.status === 403) {
+      root.innerHTML = `<section class="panel auth-panel">${empty("현장 Wi-Fi에서 점수를 입력할 수 있습니다", error.message)}
+        <a class="button primary" href="/operator">운영자 로그인</a></section>`;
+    } else failure(error);
+  }
   finally { root.setAttribute("aria-busy", "false"); }
 }
 actions.reload = initialize;
@@ -328,7 +356,7 @@ export async function startWork() {
     try { await actions[control.dataset.action]?.(control.dataset.id, control); }
     catch (error) { toast(error.message, true); }
   });
-  $("#logout").addEventListener("click", async () => {
+  $("#logout")?.addEventListener("click", async () => {
     try { await api("logout", {method:"POST"}); location.reload(); }
     catch (error) { if (error.status === 401) location.reload(); else toast(error.message, true); }
   });
@@ -338,7 +366,8 @@ export async function startWork() {
     if (refreshing) return;
     refreshing = true;
     try {
-      if (!ctx.session) await initialize();
+      if (venue && ctx.data) await reload();
+      else if (!ctx.session) await initialize();
       else if (!ctx.dialog?.open && ctx.session.role && (ctx.mode === "operator" || ctx.section === "home" && ctx.session.role === "admin")) {
         await reload(ctx.mode === "admin");
       }
@@ -346,7 +375,7 @@ export async function startWork() {
     } catch (error) {
       liveState(error.status ? "error" : "offline");
       if (error.status === 401) await initialize();
-      else if (error.status === 503) failure(error);
+      else if (error.status === 503 && !venue) failure(error);
     } finally { refreshing = false; }
   });
 }

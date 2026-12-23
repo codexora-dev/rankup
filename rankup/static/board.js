@@ -17,7 +17,7 @@ function renderDesign() {
   if (document.body.dataset.mode !== "preview") document.title = d.booth + " · RankUp";
   document.body.dataset.theme = d.theme;
   document.body.classList.toggle("no-motion", !d.animation);
-  document.documentElement.style.setProperty("--accent", d.accent);
+  document.documentElement.style.setProperty("--chosen-accent", d.accent);
   const hero = $("#hero");
   hero.classList.toggle("has-art", d.artwork || board.images.includes("background"));
   const key = JSON.stringify([d.artwork, board.image_versions]);
@@ -237,14 +237,10 @@ async function refresh(online) {
 
 function refreshQR() {
   const image = $("#qr-image");
-  if (image.dataset.address === board.public_url) return;
-  const address = new URL(board.public_url);
-  if (!["http:", "https:"].includes(address.protocol)) return;
-  image.dataset.address = board.public_url;
-  image.src = "/api/qr?v=" + encodeURIComponent(board.public_url);
-  const link = $("#qr-address");
-  link.textContent = address.host;
-  link.href = address.href;
+  const version = String(board.qr_version);
+  if (image.dataset.version === version) return;
+  image.dataset.version = version;
+  image.src = "/api/qr?v=" + encodeURIComponent(version);
 }
 
 function startDisplay() {

@@ -19,9 +19,9 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.templating import Jinja2Templates
 
-from .auth import Auth, COOKIE, hash_password, is_local, verify_origin
+from .auth import Auth, COOKIE, hash_password, is_local, require_score_access, score_access, verify_origin
 from .models import (Credentials, Design, EventInput, Login, ParticipantInput,
-                     RecordEdit, RecordInput, Settings, State, User, UserEdit, now)
+                     RecordEdit, RecordInput, ResetInput, Settings, State, User, UserEdit, new_id, now)
 from .network import local_urls, public_url
 from .operations import (add_participant, check_participant, find, new_record, note,
                          save_event, update_record)
@@ -31,6 +31,7 @@ from .storage import StorageError, Store
 log = logging.getLogger("rankup")
 ASSETS = Path(__file__).resolve().parent
 MAX_IMAGE = 5 * 1024 * 1024
+VENUE_SCORER = "rankup-venue-score"
 
 
 def transcode_image(data, kind):
@@ -143,26 +144,28 @@ def create_app(directory, port=8000, shutdown=None):
     @app.get("/leaderboard")
     @app.get("/display")
     @app.get("/operator")
+    @app.get("/score")
     @app.get("/admin")
     @app.get("/admin/{section}")
     def page(request: Request, section: str = ""):
         if section and section not in {"events", "participants", "records", "design", "backups", "settings"}:
             raise HTTPException(404)
         path = request.url.path
-        mode = "admin" if path.startswith("/admin") else (
-            "operator" if path == "/operator" else "display" if path == "/display" else "public"
-        )
+        mode = "admin" if path.startswith("/admin") else {
+            "/operator": "operator", "/display": "display", "/score": "score",
+        }.get(path, "public")
         try:
             design = store.snapshot().design
         except (StorageError, Timeout):
             design = Design()
-        return templates.TemplateResponse(request, "index.html", {"mode": mode, "section": section, "design": design})
+        return templates.TemplateResponse(request, "index.html", {"mode": mode, "section": section, "design": design,
+                                                                       "venue_access": score_access(request)})
 
     @app.get("/api/board")
     def board(request: Request):
         state = store.snapshot()
         result = public_board(state)
-        result["public_url"] = public_url(request, state.settings.public_url)
+        result["qr_version"] = crc32(public_url(request, state.settings.public_url).encode("utf-8"))
         result["image_versions"] = {key: crc32(value.encode("ascii")) for key, value in state.images.items()}
         return result
 
@@ -171,7 +174,7 @@ def create_app(directory, port=8000, shutdown=None):
         url = public_url(request, store.snapshot().settings.public_url)
         result = BytesIO()
         qrcode.make(url, box_size=6, border=4).save(result, "PNG")
-        return Response(result.getvalue(), media_type="image/png", headers={"X-RankUp-Address": url})
+        return Response(result.getvalue(), media_type="image/png")
 
     @app.get("/api/art/{kind}")
     def art(kind: str):
@@ -259,7 +262,7 @@ def create_app(directory, port=8000, shutdown=None):
     def work(request: Request):
         state = store.snapshot()
         user = auth.guard(request, state)
-        events = state.events if user.role == "admin" else [e for e in state.events if not e.deleted]
+        events = state.events if user.role == "admin" else [e for e in state.events if not e.deleted and not e.archived]
         participants = state.participants if user.role == "admin" else [p for p in state.participants if not p.deleted]
         allowed_events, allowed_people = {e.id for e in events}, {p.id for p in participants}
         records = [
@@ -270,19 +273,66 @@ def create_app(directory, port=8000, shutdown=None):
             )
         ]
         last = next((r for r in reversed(state.records) if r.actor == user.id and not r.deleted), None)
-        data = {"events": events, "participants": participants, "records": records,
+        data = {"events": [e.model_dump(mode="json") | {"archived": e.archived} for e in events],
+                "participants": participants, "records": records, "revision": state.revision,
+                "reset_counts": {"participants": len(state.participants), "records": len(state.records)},
                 "last": last.id if last and last.version == 1 else None}
         if user.role == "admin":
             data.update(
                 design=state.design, images=list(state.images), settings=state.settings,
                 audit=list(reversed(state.audit[-100:])), backups=store.list_backups(),
-                users=[u.model_dump(exclude={"password_hash"}) for u in state.users],
+                users=[u.model_dump(exclude={"password_hash"}) for u in state.users if u.id != VENUE_SCORER],
                 health={"started": started, "last_backup": store.last_backup, "next_backup": store.next_backup,
                         "backup_error": store.backup_error, "storage_error": store.storage_error,
                         "addresses": local_urls(port), "public_url": public_url(request, state.settings.public_url),
                         "can_shutdown": shutdown is not None and is_local(request)},
             )
         return data
+
+    def venue_event(event):
+        return event.public and event.status == "active" and not event.deleted and not event.archived
+
+    @app.get("/api/score", dependencies=[Depends(require_score_access)])
+    def score_options():
+        state = store.snapshot()
+        events = [event for event in state.events if venue_event(event)]
+        participants = [person for person in state.participants if not person.deleted]
+        active_events = {event.id for event in events}
+        active_people = {person.id for person in participants}
+        attempts = [{"event_id": record.event_id, "participant_id": record.participant_id}
+                    for record in state.records if not record.deleted
+                    and record.event_id in active_events and record.participant_id in active_people]
+        return {"events": events, "participants": participants, "records": attempts, "last": None}
+
+    @app.post("/api/score/records", dependencies=[Depends(require_score_access), writes])
+    def venue_record(data: RecordInput):
+        def add(state):
+            if not state.users or not venue_event(find(state.events, data.event_id)):
+                raise HTTPException(409, "공개된 진행 중 종목만 점수를 입력할 수 있습니다.")
+            user = next((item for item in state.users if item.id == VENUE_SCORER), None)
+            if user is None:
+                user = User(id=VENUE_SCORER, username="venue-" + new_id()[:16],
+                            role="operator", password_hash="", active=False)
+                state.users.append(user)
+            return new_record(state, user, data)
+
+        return store.change(add).model_dump(exclude={"request_input", "actor"})
+
+    @app.post("/api/reset-results", dependencies=[writes])
+    def reset_results(request: Request, data: ResetInput):
+        def reset(state, user):
+            if data.revision != state.revision:
+                raise HTTPException(409, "확인 후 데이터가 변경됐습니다. 화면을 새로고침하고 다시 확인하세요.")
+            counts = {"participants": len(state.participants), "records": len(state.records)}
+            if any(counts.values()):
+                state.records.clear()
+                state.participants.clear()
+                state.audit = [item for item in state.audit
+                               if not item.action.startswith(("participant.", "record."))]
+                note(state, user, "results.reset")
+            return counts
+
+        return mutate(request, reset, backup="before-reset-results")
 
     @app.post("/api/events", dependencies=[writes])
     def event_add(request: Request, data: EventInput):
@@ -416,6 +466,8 @@ def create_app(directory, port=8000, shutdown=None):
         hashed = hash_password(data.password) if data.password else None
 
         def edit(state, actor):
+            if identifier == VENUE_SCORER:
+                raise HTTPException(404, "계정을 찾을 수 없습니다.")
             account = find(state.users, identifier)
             if account.role == "admin" and not data.active:
                 raise HTTPException(409, "최고 관리자는 비활성화할 수 없습니다.")

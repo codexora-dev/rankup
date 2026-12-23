@@ -195,7 +195,10 @@ def test_design_upload_and_automatic_backup(server):
     custom_url = "http://192.168.30.12:8000"
     assert client.put("/api/settings", json={"public_url": "javascript:alert(1)"}, headers=headers).status_code == 422
     assert client.put("/api/settings", json={"public_url": custom_url, "interval": 1}, headers=headers).status_code == 200
-    assert client.get("/api/qr").headers["x-rankup-address"] == custom_url + "/leaderboard"
+    qr_result = client.get("/api/qr")
+    assert qr_result.headers["content-type"] == "image/png"
+    assert "x-rankup-address" not in qr_result.headers
+    assert custom_url not in client.get("/api/board").text
     picture = BytesIO()
     Image.new("RGB", (30, 20), "#123456").save(picture, "PNG")
     assert client.put("/api/art/background", content=picture.getvalue(), headers=headers).status_code == 200
@@ -225,4 +228,40 @@ def test_atomic_write_failure(tmp_path, monkeypatch):
     assert store.path.read_bytes() == original
     assert store.snapshot().design.booth == "뭉탱이 월드"
     assert not list(tmp_path.glob(".rankup-*"))
+
+
+def test_venue_score_is_local_and_reset_requires_role_and_confirmation(server):
+    app, admin_client = server
+    admin = setup(admin_client)
+    event_id = event(admin_client, admin, name="제자리멀리뛰기", decimals=True)
+    private_id = event(admin_client, admin, name="비공개 도전", public=False)
+    archived_id = event(admin_client, admin, name="농구", sport="basketball")
+    assert archived_id not in {item["id"] for item in admin_client.get("/api/board").json()["events"]}
+    venue = TestClient(app, base_url="http://192.168.1.10:8000", client=("192.168.1.30", 1234))
+    assert [item["id"] for item in venue.get("/api/score").json()["events"]] == [event_id]
+    payload = entry(event_id, "현장검증", "32.5")
+    assert venue.post("/api/score/records", json=payload).status_code == 403
+    assert venue.post("/api/score/records", json=entry(private_id, "개인", 1), headers=KEY).status_code == 409
+    assert venue.post("/api/score/records", json=payload, headers=KEY).status_code == 200
+    assert venue.get("/api/session").json().get("role") is None
+    assert venue.post("/api/reset-results", json={"confirm": "초기화", "revision": 0}, headers=KEY).status_code == 401
+    outside = TestClient(app, base_url="http://192.168.1.10:8000", client=("8.8.8.8", 1234))
+    assert outside.get("/api/score", headers={"X-Forwarded-For": "192.168.1.30"}).status_code == 403
+    assert outside.post("/api/score/records", json=payload, headers=KEY).status_code == 403
+    other_origin = TestClient(app, base_url="http://example.test", client=("192.168.1.30", 1234))
+    assert other_origin.get("/api/score").status_code == 403
+
+    operator_password = {"username": "result-operator", "password": "operator-test-password"}
+    assert admin_client.post("/api/accounts", json=operator_password, headers=admin).status_code == 200
+    operator = TestClient(app)
+    headers = authorized(operator.post("/api/login", json=operator_password, headers=KEY))
+    revision = operator.get("/api/work").json()["revision"]
+    assert operator.post("/api/reset-results", json={"confirm": "확인", "revision": revision}, headers=headers).status_code == 422
+    assert operator.post("/api/reset-results", json={"confirm": "초기화", "revision": revision - 1}, headers=headers).status_code == 409
+    result = operator.post("/api/reset-results", json={"confirm": "초기화", "revision": revision}, headers=headers)
+    assert result.json() == {"participants": 1, "records": 1}
+    assert operator.get("/api/work").json()["records"] == []
+    assert len(admin_client.get("/api/work").json()["events"]) == 3
+    backup = next(app.state.store.backups.glob("*-before-reset-results-*.zip"))
+    assert read_backup(backup).records[0].score == Decimal("32.5")
 

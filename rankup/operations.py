@@ -71,7 +71,7 @@ def new_record(state, user, data):
             raise HTTPException(409, "이미 사용된 저장 요청입니다.")
         return original
     event = find(state.events, data.event_id)
-    if event.status != "active":
+    if event.status != "active" or event.archived:
         raise HTTPException(409, "진행 중인 종목만 새 기록을 입력할 수 있습니다.")
     validate_score(event, data.score)
     if bool(data.participant_id) == bool(data.participant):
@@ -103,7 +103,7 @@ def update_record(state, user, identifier, data=None, *, undo=False, version=Non
     before = record.model_copy()
     if data:
         event = find(state.events, record.event_id)
-        if user.role != "admin" and (event.status != "active" or
+        if user.role != "admin" and (event.status != "active" or event.archived or
                                      find(state.participants, record.participant_id, True).deleted):
             raise HTTPException(409, "진행 중인 종목의 활성 참가 기록만 수정할 수 있습니다.")
         validate_score(event, data.score)

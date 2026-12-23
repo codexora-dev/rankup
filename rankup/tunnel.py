@@ -8,6 +8,7 @@ class TunnelScope:
     async def __call__(self, scope, receive, send):
         if scope["type"] in ("http", "websocket") and (scope.get("server") or (None, None))[1] == self.port:
             scope = dict(scope)
+            scope["rankup.tunnel"] = True
             scope["scheme"] = "https" if scope["type"] == "http" else "wss"
             try:
                 address = ip_address(dict(scope.get("headers", [])).get(b"cf-connecting-ip", b"").decode("ascii"))
