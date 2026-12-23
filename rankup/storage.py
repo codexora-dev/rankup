@@ -93,7 +93,7 @@ class Store:
             return self._load()
 
     def _write(self, state):
-        payload = state.model_dump_json().encode("utf-8")
+        payload = (state.model_dump_json(indent=2) + "\n").encode("utf-8")
         if len(payload) > MAX_STATE:
             raise StorageError("운영 파일 크기 한도에 도달했습니다.")
         try:

@@ -228,8 +228,9 @@ def create_app(directory, port=8000, shutdown=None):
             listeners.discard(signal)
 
     @app.get("/api/session")
-    def session(request: Request):
+    def session(request: Request, response: Response):
         state = store.snapshot()
+        response.headers["X-RankUp"] = "1"
         result = {"setup": not state.users, "local": is_local(request)}
         if auth.session(request):
             try:

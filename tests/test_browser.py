@@ -53,6 +53,16 @@ def running_server(tmp_path):
 
 def test_festival_on_desktop_tv_and_phone(running_server):
     base, directory, process = running_server
+    exe = os.environ.get("RANKUP_TEST_EXE")
+    command = [exe] if exe else [sys.executable, str(ROOT / "run.py")]
+    second = subprocess.run(
+        [*command, "--data-dir", str(directory), "--host", "127.0.0.1", "--port", base.rsplit(":", 1)[1],
+         "--no-browser", "--no-tunnel"],
+        capture_output=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"}, timeout=20,
+    )
+    assert second.returncode == 0, second.stderr
+    assert "이미 실행 중" in second.stdout
+    assert process.poll() is None
     chrome_path = next((str(item) for item in CHROME_PATHS if item.is_file()), None)
     screenshots = os.environ.get("RANKUP_SCREENSHOTS")
     with sync_playwright() as p:

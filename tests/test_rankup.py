@@ -161,6 +161,9 @@ def test_restart_backup_restore_and_corruption(tmp_path):
         headers = setup(client)
         event_id = event(client, headers)
         client.post("/api/records", json=entry(event_id, "복구 확인", 12), headers=headers)
+        saved = (tmp_path / "state.json").read_text(encoding="utf-8")
+        assert '\n  "records": [' in saved and saved.endswith("\n")
+        assert "복구 확인" in saved
         label = client.post("/api/backups", headers=headers).json()["name"]
         backup_path = tmp_path / "backups" / label
         assert read_backup(backup_path).records[0].score == 12
