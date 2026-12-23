@@ -139,7 +139,8 @@ function renderLogin() {
 
 function renderOperator() {
   root.innerHTML = `<section class="operator-layout">
-    ${title("점수 입력", !venue && ctx.session.role === "admin" ? '<a class="button subtle" href="/admin">관리자 화면</a>' : "",
+    ${title("점수 입력", venue ? '<a class="button subtle" href="/operator">운영자 로그인</a>' :
+      ctx.session.role === "admin" ? '<a class="button subtle" href="/admin">관리자 화면</a>' : "",
       venue ? "현장 기록 접수" : ctx.session.username + " · 운영")}
     <form class="panel stack" id="score-form" data-entry="existing">
       ${select("종목", "event_id", [], "")}

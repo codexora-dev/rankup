@@ -49,8 +49,8 @@ img{display:block;max-width:100%}
 .button.danger:hover{border-color:var(--red)}
 #main{padding-top:28px;min-height:65vh}
 .hero{position:relative;isolation:isolate;display:flex;align-items:center;overflow:hidden;min-height:355px;padding:40px 6%;border:1px solid #cad8f6;border-radius:21px;background:#e7efff;color:#14244d}
-.hero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#e7efff 4%,#e7efff 40%,#e7efffe8 50%,#e7efff20 70%,transparent 83%),linear-gradient(0deg,#3b5bc626,transparent 52%),var(--hero-art,none) right 54% / auto 148% no-repeat}
-.hero:not(.has-art)::before{background:repeating-linear-gradient(125deg,transparent 0 50px,#859cfa10 50px 52px,#859cfa04 52px 86px),linear-gradient(100deg,#eef3ff,#d9e4ff)}
+.hero::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--hero-art,none) right 54% / auto 148% no-repeat;mask-image:linear-gradient(to right,transparent calc(100% - min(57%,530px)),#000 calc(100% - min(14%,140px)))}
+.hero:not(.has-art)::before{mask-image:none;background:repeating-linear-gradient(125deg,transparent 0 50px,#859cfa10 50px 52px,#859cfa04 52px 86px),linear-gradient(100deg,#eef3ff,#d9e4ff)}
 .hero-copy{max-width:62%;min-width:0}
 .hero-date{display:inline-flex;align-items:center;min-height:28px;padding:2px 11px;border:1px solid #a7b8e9;border-radius:7px;background:#f7f9ff;color:#29438a;font-size:13px;font-weight:740;margin-bottom:16px}
 .hero-festival{color:#40568a;font-size:16px;font-weight:700;margin-bottom:2px}
@@ -211,7 +211,7 @@ td strong{font-weight:780}
 .dialog::backdrop{background:#050710c9}
 body[data-mode=display] main.frame,body[data-mode=display] .top-inner{--frame:1620px}
 body[data-mode=display] .hero{min-height:145px;padding:20px 4%}
-body[data-mode=display] .hero::before{background-size:auto,auto,auto 235%}
+body[data-mode=display] .hero.has-art::before{background-size:auto 205%;background-position:right 48%;mask-image:linear-gradient(to right,transparent calc(100% - min(48%,460px)),#000 calc(100% - 130px))}
 body[data-mode=display] .hero h1{font-size:clamp(32px,5vw,65px)}
 body[data-mode=display] .hero-date{margin-bottom:4px}
 body[data-mode=display] .hero p,body[data-mode=display] .search,body[data-mode=display] .hero-action{display:none}
@@ -245,7 +245,7 @@ html:fullscreen body[data-mode=display] #main{padding-top:14px}
   .live{font-size:11px}
   #main{padding-top:15px}
   .hero{min-height:240px;padding:19px 15px;border-radius:14px}
-  .hero::before{background-size:auto,auto,auto 128%;background-position:center,center,81% 40%;opacity:.78}
+  .hero.has-art::before{background-size:auto 128%;background-position:81% 40%;opacity:.82;mask-image:linear-gradient(to right,transparent 30%,#000 75%)}
   .hero-copy{max-width:72%;padding:12px;border-radius:12px;background:#eaf1ffbb}
   .hero-date{margin-bottom:8px}
   .hero-festival{font-size:13px}
