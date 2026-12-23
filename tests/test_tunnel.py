@@ -1,5 +1,7 @@
 import json
 import socket
+from queue import SimpleQueue
+from types import SimpleNamespace
 import threading
 import time
 from urllib.error import HTTPError
@@ -9,7 +11,31 @@ import pytest
 import uvicorn
 from fastapi import FastAPI, Request
 from rankup.auth import is_local, score_access, verify_origin
-from rankup.tunnel import TunnelScope
+from rankup.tunnel import QuickTunnel, TunnelScope
+
+def test_tunnel_keeps_assigned_address_during_dns_delay(monkeypatch):
+    from contextlib import nullcontext
+
+    tunnel = QuickTunnel("cloudflared", 8000)
+    tunnel.address_timeout = 1
+    tunnel.probe_interval = 0
+    seconds = iter((0, 0, 0, 120, 360))
+    monkeypatch.setattr("rankup.tunnel.monotonic", lambda: next(seconds))
+    requests = []
+
+    def probe(url, timeout):
+        requests.append(url)
+        if len(requests) < 3:
+            raise OSError("DNS record pending")
+        return nullcontext(SimpleNamespace(url=url, headers={"X-RankUp": "1"}))
+
+    monkeypatch.setattr("rankup.tunnel.build_opener", lambda _: SimpleNamespace(open=probe))
+    addresses = SimpleQueue()
+    address = "https://example.trycloudflare.com"
+    addresses.put(address)
+    assert tunnel.wait_for_address(SimpleNamespace(poll=lambda: None), addresses) == address
+    assert requests == [address + "/api/session"] * 3
+
 
 def test_tunnel_listener():
     app = FastAPI()

@@ -10,7 +10,9 @@ from urllib.request import ProxyHandler, build_opener
 
 class QuickTunnel:
     address_pattern = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com\b")
-    readiness_timeout = 75
+    address_timeout = 75
+    delay_notice = 75
+    probe_interval = 5
     attempts = 2
 
     def __init__(self, binary, port):
@@ -37,21 +39,28 @@ class QuickTunnel:
 
     def wait_for_address(self, process, addresses):
         opener = build_opener(ProxyHandler({}))
-        deadline = monotonic() + self.readiness_timeout
+        deadline = monotonic() + self.address_timeout
         address = None
-        while not self.stopping.is_set() and process.poll() is None and monotonic() < deadline:
+        notice_at = None
+        while not self.stopping.is_set() and process.poll() is None:
             if address is None:
+                if monotonic() >= deadline:
+                    break
                 try:
                     address = addresses.get(timeout=1)
                 except Empty:
                     continue
+                notice_at = monotonic() + self.delay_notice
+            if notice_at is not None and monotonic() >= notice_at:
+                print("Cloudflare 주소가 DNS에 등록되기를 기다리는 중입니다. 현장 서버는 계속 이용할 수 있습니다.", flush=True)
+                notice_at = None
             try:
                 with opener.open(address + "/api/session", timeout=4) as response:
                     if response.url == address + "/api/session" and response.headers.get("X-RankUp") == "1":
                         return address
             except (OSError, ValueError):
                 pass
-            self.stopping.wait(2)
+            self.stopping.wait(self.probe_interval)
         return None
 
     def run(self):
@@ -83,7 +92,7 @@ class QuickTunnel:
                         process.kill()
                         process.wait()
             if not self.stopping.is_set() and attempt + 1 < self.attempts:
-                print("Cloudflare 외부 주소가 응답하지 않아 새 주소로 다시 연결합니다.", flush=True)
+                print("Cloudflare 연결 프로그램을 다시 시작합니다.", flush=True)
         if not self.stopping.is_set():
             print("Cloudflare 외부 연결을 확인하지 못했습니다. 현장 서버는 계속 이용할 수 있습니다.", flush=True)
 
