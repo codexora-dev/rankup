@@ -1,3 +1,4 @@
+import locale
 import os
 import socket
 import subprocess
@@ -58,10 +59,11 @@ def test_festival_on_desktop_tv_and_phone(running_server):
     second = subprocess.run(
         [*command, "--data-dir", str(directory), "--host", "127.0.0.1", "--port", base.rsplit(":", 1)[1],
          "--no-browser", "--no-tunnel"],
-        capture_output=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"}, timeout=20,
+        capture_output=True, env={**os.environ, "PYTHONIOENCODING": "utf-8"}, timeout=20,
     )
     assert second.returncode == 0, second.stderr
-    assert "이미 실행 중" in second.stdout
+    assert any("이미 실행 중" in second.stdout.decode(encoding, errors="replace")
+               for encoding in ("utf-8", locale.getencoding()))
     assert process.poll() is None
     chrome_path = next((str(item) for item in CHROME_PATHS if item.is_file()), None)
     screenshots = os.environ.get("RANKUP_SCREENSHOTS")
